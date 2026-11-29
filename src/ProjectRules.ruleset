@@ -1,4 +1,4 @@
-﻿<RuleSet Name="Impostor" ToolsVersion="10.0">
+﻿<RuleSet Name="Ompostor" ToolsVersion="10.0">
   <Rules AnalyzerId="Microsoft.CodeAnalysis.CSharp" RuleNamespace="Microsoft.CodeAnalysis.CSharp">
     <Rule Id="CS1591" Action="Hidden" />
   </Rules>

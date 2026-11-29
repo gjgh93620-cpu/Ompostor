@@ -1,0 +1,8 @@
+<Project>
+    <PropertyGroup>
+        <AssemblyTitle>Ompostor</AssemblyTitle>
+        <Product>Ompostor</Product>
+        <Copyright>Copyright © Caretaker 2026</Copyright>
+        <Version>0.0.1</Version>
+    </PropertyGroup>
+</Project>

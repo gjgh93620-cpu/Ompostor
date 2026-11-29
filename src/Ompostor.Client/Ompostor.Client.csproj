@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net5.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ompostor.Api\Ompostor.Api.csproj" />
+    <ProjectReference Include="..\Ompostor.Hazel\Ompostor.Hazel.csproj" />
+  </ItemGroup>
+
+</Project>

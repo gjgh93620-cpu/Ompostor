@@ -9,9 +9,9 @@ ARG VERSIONSUFFIX="docker"
 WORKDIR /source
 
 # Copy csproj and restore.
-COPY src/Impostor.Server/Impostor.Server.csproj ./src/Impostor.Server/Impostor.Server.csproj
-COPY src/Impostor.Api/Impostor.Api.csproj ./src/Impostor.Api/Impostor.Api.csproj
-COPY src/Impostor.Hazel/Impostor.Hazel.csproj ./src/Impostor.Hazel/Impostor.Hazel.csproj
+COPY src/Ompostor.Server/Ompostor.Server.csproj ./src/Ompostor.Server/Ompostor.Server.csproj
+COPY src/Ompostor.Api/Ompostor.Api.csproj ./src/Ompostor.Api/Ompostor.Api.csproj
+COPY src/Ompostor.Hazel/Ompostor.Hazel.csproj ./src/Ompostor.Hazel/Ompostor.Hazel.csproj
 
 RUN case "$TARGETARCH" in \
     amd64)  NETCORE_PLATFORM='linux-x64';; \
@@ -19,9 +19,9 @@ RUN case "$TARGETARCH" in \
     arm)    NETCORE_PLATFORM='linux-arm';; \
     *) echo "unsupported architecture"; exit 1 ;; \
   esac && \
-  dotnet restore -r "$NETCORE_PLATFORM" ./src/Impostor.Server/Impostor.Server.csproj && \
-  dotnet restore -r "$NETCORE_PLATFORM" ./src/Impostor.Api/Impostor.Api.csproj && \
-  dotnet restore -r "$NETCORE_PLATFORM" ./src/Impostor.Hazel/Impostor.Hazel.csproj
+  dotnet restore -r "$NETCORE_PLATFORM" ./src/Ompostor.Server/Ompostor.Server.csproj && \
+  dotnet restore -r "$NETCORE_PLATFORM" ./src/Ompostor.Api/Ompostor.Api.csproj && \
+  dotnet restore -r "$NETCORE_PLATFORM" ./src/Ompostor.Hazel/Ompostor.Hazel.csproj
 
 # Copy everything else.
 COPY src/. ./src/
@@ -32,11 +32,11 @@ RUN case "$TARGETARCH" in \
     *) echo "unsupported architecture"; exit 1 ;; \
   esac && \
   [[ $VERSIONSUFFIX = "none" ]] && VERSIONSUFFIX=; \
-  dotnet publish -c release -o /app -r "$NETCORE_PLATFORM" -p:VersionSuffix="$VERSIONSUFFIX" --no-restore ./src/Impostor.Server/Impostor.Server.csproj
+  dotnet publish -c release -o /app -r "$NETCORE_PLATFORM" -p:VersionSuffix="$VERSIONSUFFIX" --no-restore ./src/Ompostor.Server/Ompostor.Server.csproj
 
 # Final image.
 FROM --platform=$TARGETPLATFORM mcr.microsoft.com/dotnet/runtime:5.0
 WORKDIR /app
 COPY --from=build /app ./
 EXPOSE 22023/udp
-ENTRYPOINT ["./Impostor.Server"]
+ENTRYPOINT ["./Ompostor.Server"]
