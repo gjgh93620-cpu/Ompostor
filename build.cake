@@ -27,7 +27,7 @@ else if (buildId != null)
 //////////////////////////////////////////////////////////////////////
 
 // Remove unnecessary files for packaging.
-private void ImpostorPublish(string name, string project, string runtime, bool isServer = false) {
+private void OmpostorPublish(string name, string project, string runtime, bool isServer = false) {
     var projBuildDir = buildDir.Combine(name + "_" + runtime);
     var projBuildName = name + "_" + buildVersion + "_" + runtime;
 
@@ -48,7 +48,7 @@ private void ImpostorPublish(string name, string project, string runtime, bool i
         CreateDirectory(projBuildDir.Combine("libraries"));
 
         if (runtime == "win-x64") {
-            FileWriteText(projBuildDir.CombineWithFilePath("run.bat"), "@echo off\r\nImpostor.Server.exe\r\npause");
+            FileWriteText(projBuildDir.CombineWithFilePath("run.bat"), "@echo off\r\nOmpostor.Server.exe\r\npause");
         }
     }
 
@@ -59,7 +59,7 @@ private void ImpostorPublish(string name, string project, string runtime, bool i
     }
 }
 
-private void ImpostorPublishNF(string name, string project) {
+private void OmpostorPublishNF(string name, string project) {
     var runtime = "win-x64";
     var projBuildDir = buildDir.Combine(name + "_" + runtime);
     var projBuildZip = buildDir.CombineWithFilePath(name + "_" + buildVersion + "_" + runtime + ".zip");
@@ -90,15 +90,15 @@ Task("Clean")
 
 Task("Restore")
     .Does(() => {
-        DotNetCoreRestore("./src/Impostor.sln");
+        DotNetCoreRestore("./src/Ompostor.sln");
     });
 
 Task("Replay")
     .Does(() => {
-        // D:\Projects\GitHub\Impostor\Impostor\src\Impostor.Tools.ServerReplay\sessions
+        // D:\Projects\GitHub\Ompostor\Ompostor\src\Ompostor.Tools.ServerReplay\sessions
         DotNetCoreRun(
-            "./src/Impostor.Tools.ServerReplay/Impostor.Tools.ServerReplay.csproj", 
-            "./src/Impostor.Tools.ServerReplay/sessions", new DotNetCoreRunSettings {
+            "./src/Ompostor.Tools.ServerReplay/Ompostor.Tools.ServerReplay.csproj", 
+            "./src/Ompostor.Tools.ServerReplay/sessions", new DotNetCoreRunSettings {
                 Configuration = configuration,
                 NoRestore = true,
                 Framework = "net5.0"
@@ -111,26 +111,26 @@ Task("Build")
     .IsDependentOn("Replay")
     .Does(() => {
         // Tests.
-        DotNetCoreBuild("./src/Impostor.Tests/Impostor.Tests.csproj", new DotNetCoreBuildSettings {
+        DotNetCoreBuild("./src/Ompostor.Tests/Ompostor.Tests.csproj", new DotNetCoreBuildSettings {
             Configuration = configuration,
         });
 
         // Client.
-        ImpostorPublishNF("Impostor-Patcher", "./src/Impostor.Patcher/Impostor.Patcher.WinForms/Impostor.Patcher.WinForms.csproj");
+        OmpostorPublishNF("Ompostor-Patcher", "./src/Ompostor.Patcher/Ompostor.Patcher.WinForms/Ompostor.Patcher.WinForms.csproj");
 
-        ImpostorPublish("Impostor-Patcher-Cli", "./src/Impostor.Patcher/Impostor.Patcher.Cli/Impostor.Patcher.Cli.csproj", "win-x64");
-        ImpostorPublish("Impostor-Patcher-Cli", "./src/Impostor.Patcher/Impostor.Patcher.Cli/Impostor.Patcher.Cli.csproj", "osx-x64");
-        ImpostorPublish("Impostor-Patcher-Cli", "./src/Impostor.Patcher/Impostor.Patcher.Cli/Impostor.Patcher.Cli.csproj", "linux-x64");
+        OmpostorPublish("Ompostor-Patcher-Cli", "./src/Ompostor.Patcher/Ompostor.Patcher.Cli/Ompostor.Patcher.Cli.csproj", "win-x64");
+        OmpostorPublish("Ompostor-Patcher-Cli", "./src/Ompostor.Patcher/Ompostor.Patcher.Cli/Ompostor.Patcher.Cli.csproj", "osx-x64");
+        OmpostorPublish("Ompostor-Patcher-Cli", "./src/Ompostor.Patcher/Ompostor.Patcher.Cli/Ompostor.Patcher.Cli.csproj", "linux-x64");
             
         // Server.
-        ImpostorPublish("Impostor-Server", "./src/Impostor.Server/Impostor.Server.csproj", "win-x64", true);
-        ImpostorPublish("Impostor-Server", "./src/Impostor.Server/Impostor.Server.csproj", "osx-x64", true);
-        ImpostorPublish("Impostor-Server", "./src/Impostor.Server/Impostor.Server.csproj", "linux-x64", true);
-        ImpostorPublish("Impostor-Server", "./src/Impostor.Server/Impostor.Server.csproj", "linux-arm", true);
-        ImpostorPublish("Impostor-Server", "./src/Impostor.Server/Impostor.Server.csproj", "linux-arm64", true);
+        OmpostorPublish("Ompostor-Server", "./src/Ompostor.Server/Ompostor.Server.csproj", "win-x64", true);
+        OmpostorPublish("Ompostor-Server", "./src/Ompostor.Server/Ompostor.Server.csproj", "osx-x64", true);
+        OmpostorPublish("Ompostor-Server", "./src/Ompostor.Server/Ompostor.Server.csproj", "linux-x64", true);
+        OmpostorPublish("Ompostor-Server", "./src/Ompostor.Server/Ompostor.Server.csproj", "linux-arm", true);
+        OmpostorPublish("Ompostor-Server", "./src/Ompostor.Server/Ompostor.Server.csproj", "linux-arm64", true);
 
         // API.
-        DotNetCorePack("./src/Impostor.Api/Impostor.Api.csproj", new DotNetCorePackSettings {
+        DotNetCorePack("./src/Ompostor.Api/Ompostor.Api.csproj", new DotNetCorePackSettings {
             Configuration = configuration,
             OutputDirectory = buildDir,
             IncludeSource = true,
@@ -142,7 +142,7 @@ Task("Build")
 Task("Test")
     .IsDependentOn("Build")
     .Does(() => {
-        DotNetCoreTest("./src/Impostor.Tests/Impostor.Tests.csproj", new DotNetCoreTestSettings {
+        DotNetCoreTest("./src/Ompostor.Tests/Ompostor.Tests.csproj", new DotNetCoreTestSettings {
             Configuration = configuration,
             NoBuild = true
         });
