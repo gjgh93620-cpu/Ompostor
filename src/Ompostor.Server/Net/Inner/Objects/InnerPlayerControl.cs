@@ -449,46 +449,14 @@ namespace Ompostor.Server.Net.Inner.Objects
 
         private async ValueTask<bool> HandleSetColor(ClientPlayer sender, ColorType color)
         {
-            if (_game.GameState == GameStates.Started)
+            // sets color without request / duplicate checks: any client may assign any color.
+            if ((byte)color >= ColorsCount)
             {
-                if (await sender.Client.ReportCheatAsync(RpcCalls.SetColor, "Client tried to set a color midgame"))
-                {
-                    return false;
-                }
+                _logger.LogWarning($"Client sent {nameof(RpcCalls.SetColor)} with out-of-range color {(byte)color}, ignored");
+                return false;
             }
 
-            if (sender.IsOwner(this))
-            {
-                if (_game.Players.Any(x => x.Character != null && x.Character != this && x.Character.PlayerInfo.Color == color))
-                {
-                    if (await sender.Client.ReportCheatAsync(RpcCalls.SetColor, "Client sent a color that is already used"))
-                    {
-                        return false;
-                    }
-                }
-            }
-            else
-            {
-                if (!RequestedColorId.Any())
-                {
-                    _logger.LogWarning($"Client sent {nameof(RpcCalls.SetColor)} for a player that didn't request it");
-                    return false;
-                }
-
-                var expected = RequestedColorId.Dequeue();
-
-                while (_game.Players.Any(x => x.Character != null && x.Character != this && x.Character.PlayerInfo.Color == expected))
-                {
-                    expected = (ColorType)(((byte)expected + 1) % ColorsCount);
-                }
-
-                if (color != expected)
-                {
-                    _logger.LogWarning($"Client sent {nameof(RpcCalls.SetColor)} with incorrect color");
-                    await SetColorAsync(expected);
-                    return false;
-                }
-            }
+            RequestedColorId.Clear();
 
             PlayerInfo.Color = color;
 
