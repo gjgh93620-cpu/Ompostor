@@ -2,8 +2,7 @@
 #addin "nuget:?package=Cake.Compression&Version=0.2.6"
 #addin "nuget:?package=Cake.FileHelpers&Version=4.0.1"
 
-var buildId = EnvironmentVariable("GITHUB_RUN_NUMBER") ?? EnvironmentVariable("APPVEYOR_BUILD_VERSION");
-var buildRelease = EnvironmentVariable("APPVEYOR_REPO_TAG") == "true";
+// 直接从 Directory.Build.props 读取版本号 (即 1.0.0)
 var buildVersion = FindRegexMatchGroupInFile("./src/Directory.Build.props", @"\<VersionPrefix\>(.*?)\<\/VersionPrefix\>", 1, System.Text.RegularExpressions.RegexOptions.None).Value;
 var buildDir = MakeAbsolute(Directory("./build"));
 
@@ -12,15 +11,8 @@ var configuration = Argument("configuration", "Release");
 
 var msbuildSettings = new DotNetCoreMSBuildSettings();
 
-if (buildRelease) 
-{
-    msbuildSettings.Properties["Version"] = new[] { buildVersion };
-}
-else if (buildId != null) 
-{
-    msbuildSettings.Properties["VersionSuffix"] = new[] { "ci." + buildId };
-    buildVersion += "-ci." + buildId;
-}
+// 强制将版本号固定为从 props 读取到的 1.0.0，不添加任何 dev 或 ci 后缀
+msbuildSettings.Properties["Version"] = new[] { buildVersion };
 
 //////////////////////////////////////////////////////////////////////
 // UTILS
@@ -95,7 +87,6 @@ Task("Restore")
 
 Task("Replay")
     .Does(() => {
-        // D:\Projects\GitHub\Ompostor\Ompostor\src\Ompostor.Tools.ServerReplay\sessions
         DotNetCoreRun(
             "./src/Ompostor.Tools.ServerReplay/Ompostor.Tools.ServerReplay.csproj", 
             "./src/Ompostor.Tools.ServerReplay/sessions", new DotNetCoreRunSettings {
