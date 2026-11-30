@@ -122,7 +122,7 @@ namespace Ompostor.Patcher.Shared
                     var hostAddresses = await Dns.GetHostAddressesAsync(ip);
                     if (hostAddresses.Length == 0)
                     {
-                        OnError("Invalid IP Address entered");
+                        OnError("输入的 IP 地址无效");
                         return false;
                     }
 
@@ -131,7 +131,7 @@ namespace Ompostor.Patcher.Shared
                 }
                 catch (SocketException)
                 {
-                    OnError("Failed to resolve hostname.");
+                    OnError("解析主机名失败");
                     return false;
                 }
             }
@@ -139,7 +139,7 @@ namespace Ompostor.Patcher.Shared
             // Only IPv4.
             if (ipAddress.AddressFamily == AddressFamily.InterNetworkV6)
             {
-                OnError("Invalid IP Address entered, only IPv4 is allowed.");
+                OnError("输入的 IP 地址无效，仅支持 IPv4");
                 return false;
             }
 
@@ -164,8 +164,23 @@ namespace Ompostor.Patcher.Shared
 
             if (!Directory.Exists(_amongUsDir))
             {
-                OnError("Among Us directory was not found, is it installed? Try running it once.");
+                OnError("未找到 Among Us 游戏目录，游戏是否已安装？请尝试先运行一次游戏。");
                 return false;
+            }
+
+            // 🚨 新增逻辑：在写入 .dat 之前，先尝试删除同目录下的 .json
+            var jsonRegionFile = Path.Combine(_amongUsDir, "regionInfo.json");
+            if (File.Exists(jsonRegionFile))
+            {
+                try
+                {
+                    File.Delete(jsonRegionFile);
+                }
+                catch (Exception ex)
+                {
+                    OnError($"无法删除旧的 regionInfo.json 文件，请手动删除。错误信息: {ex.Message}");
+                    // 这里我们选择继续尝试写入，但你可以选择直接 return false 中断流程
+                }
             }
 
             using (var file = File.Open(_regionFile, FileMode.Create, FileAccess.Write))
@@ -205,7 +220,7 @@ namespace Ompostor.Patcher.Shared
                 }
                 catch (Exception exception)
                 {
-                    OnError("Couldn't parse region info\n" + exception);
+                    OnError("无法解析区域信息\n" + exception);
                     return false;
                 }
             }
