@@ -25,6 +25,8 @@ namespace Ompostor.Server.Net.State
             if (HostId == -1)
             {
                 HostId = player.Client.Id;
+                // 🚨 房主进房时，尝试召唤诱饵假玩家（方法内会过滤只有旧版才发）
+                await InitGameDataAsync(player); 
             }
 
             await _eventManager.CallAsync(new GamePlayerJoinedEvent(this, player));

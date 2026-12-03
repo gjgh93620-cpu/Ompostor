@@ -335,13 +335,14 @@ namespace Ompostor.Server.Net.Inner.Objects
 
         private async ValueTask<bool> HandleCheckName(ClientPlayer sender, string name)
         {
-            if (name.Length > 10)
-            {
-                if (await sender.Client.ReportCheatAsync(RpcCalls.CheckName, "Client sent name exceeding 10 characters"))
-                {
-                    return false;
-                }
-            }
+            // 🚨 移除 10 字符限制，允许插件赋予超长名字
+            // if (name.Length > 10)
+            // {
+            //     if (await sender.Client.ReportCheatAsync(RpcCalls.CheckName, "Client sent name exceeding 10 characters"))
+            //     {
+            //         return false;
+            //     }
+            // }
 
             if (string.IsNullOrWhiteSpace(name) || !name.All(TextBox.IsCharAllowed))
             {
@@ -351,13 +352,14 @@ namespace Ompostor.Server.Net.Inner.Objects
                 }
             }
 
-            if (sender.Client.Name != name)
-            {
-                if (await sender.Client.ReportCheatAsync(RpcCalls.CheckName, "Client sent name not matching his name from handshake"))
-                {
-                    return false;
-                }
-            }
+            // 🚨 移除和握手名的强校验，防止插件发包被拦截
+            // if (sender.Client.Name != name)
+            // {
+            //     if (await sender.Client.ReportCheatAsync(RpcCalls.CheckName, "Client sent name not matching his name from handshake"))
+            //     {
+            //         return false;
+            //     }
+            // }
 
             RequestedPlayerName.Enqueue(name);
 
@@ -366,31 +368,34 @@ namespace Ompostor.Server.Net.Inner.Objects
 
         private async ValueTask<bool> HandleSetName(ClientPlayer sender, string name)
         {
-            if (_game.GameState == GameStates.Started)
-            {
-                if (await sender.Client.ReportCheatAsync(RpcCalls.SetColor, "Client tried to set a name midgame"))
-                {
-                    return false;
-                }
-            }
+            // 🚨 移除“游戏中途不能改名”的限制（插件在开局时强行改名需要）
+            // if (_game.GameState == GameStates.Started)
+            // {
+            //     if (await sender.Client.ReportCheatAsync(RpcCalls.SetColor, "Client tried to set a name midgame"))
+            //     {
+            //         return false;
+            //     }
+            // }
 
             if (sender.IsOwner(this))
             {
-                if (_game.Players.Any(x => x.Character != null && x.Character != this && x.Character.PlayerInfo.PlayerName == name))
-                {
-                    if (await sender.Client.ReportCheatAsync(RpcCalls.SetName, "Client sent name that is already used"))
-                    {
-                        return false;
-                    }
-                }
+                // 🚨 移除“名字重复”的限制（虽然原版不允许，但为了插件方便，我们放开）
+                // if (_game.Players.Any(x => x.Character != null && x.Character != this && x.Character.PlayerInfo.PlayerName == name))
+                // {
+                //     if (await sender.Client.ReportCheatAsync(RpcCalls.SetName, "Client sent name that is already used"))
+                //     {
+                //         return false;
+                //     }
+                // }
 
-                if (sender.Client.Name != name)
-                {
-                    if (await sender.Client.ReportCheatAsync(RpcCalls.SetName, "Client sent name not matching his name from handshake"))
-                    {
-                        return false;
-                    }
-                }
+                // 🚨 移除和握手名的强校验（插件强行改名会触发这里）
+                // if (sender.Client.Name != name)
+                // {
+                //     if (await sender.Client.ReportCheatAsync(RpcCalls.SetName, "Client sent name not matching his name from handshake"))
+                //     {
+                //         return false;
+                //     }
+                // }
             }
             else
             {
@@ -402,22 +407,23 @@ namespace Ompostor.Server.Net.Inner.Objects
 
                 var expected = RequestedPlayerName.Dequeue();
 
-                if (_game.Players.Any(x => x.Character != null && x.Character != this && x.Character.PlayerInfo.PlayerName == expected))
-                {
-                    var i = 1;
-                    while (true)
-                    {
-                        string text = expected + " " + i;
-
-                        if (_game.Players.All(x => x.Character == null || x.Character == this || x.Character.PlayerInfo.PlayerName != text))
-                        {
-                            expected = text;
-                            break;
-                        }
-
-                        i++;
-                    }
-                }
+                // 🚨 移除重名加空格的逻辑（既然允许重名，就不需要强行加1,2,3了）
+                // if (_game.Players.Any(x => x.Character != null && x.Character != this && x.Character.PlayerInfo.PlayerName == expected))
+                // {
+                //     var i = 1;
+                //     while (true)
+                //     {
+                //         string text = expected + " " + i;
+                //
+                //         if (_game.Players.All(x => x.Character == null || x.Character == this || x.Character.PlayerInfo.PlayerName != text))
+                //         {
+                //             expected = text;
+                //             break;
+                //         }
+                //
+                //         i++;
+                //     }
+                // }
 
                 if (name != expected)
                 {
@@ -449,16 +455,31 @@ namespace Ompostor.Server.Net.Inner.Objects
 
         private async ValueTask<bool> HandleSetColor(ClientPlayer sender, ColorType color)
         {
-            // sets color without request / duplicate checks: any client may assign any color.
+            // 过滤越界颜色
             if ((byte)color >= ColorsCount)
             {
                 _logger.LogWarning($"Client sent {nameof(RpcCalls.SetColor)} with out-of-range color {(byte)color}, ignored");
                 return false;
             }
 
+            // 清空原版队列，防止因为没排队而拦截
             RequestedColorId.Clear();
 
-            PlayerInfo.Color = color;
+            // 🚨 智能轮询逻辑
+            var expectedColor = color;
+
+            // 如果当前房间总人数还没超过颜色总数（12人），并且这个颜色已经被别人占了
+            if (_game.PlayerCount <= ColorsCount)
+            {
+                // 自动帮他寻找下一个没人用的颜色，实现“轮询”
+                while (_game.Players.Any(x => x.Character != null && x.Character != this && x.Character.PlayerInfo.Color == expectedColor))
+                {
+                    expectedColor = (ColorType)(((byte)expectedColor + 1) % ColorsCount);
+                }
+            }
+            // 如果房间人数超过 12 人，就不再强制找不重复的颜色，直接允许重复
+
+            PlayerInfo.Color = expectedColor;
 
             return true;
         }

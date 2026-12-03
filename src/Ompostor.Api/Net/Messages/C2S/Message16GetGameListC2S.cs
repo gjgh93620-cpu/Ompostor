@@ -10,11 +10,18 @@ namespace Ompostor.Api.Net.Messages.C2S
             throw new NotImplementedException();
         }
 
-        public static void Deserialize(IMessageReader reader, out GameOptionsData options, out ChatType chatType)
+        public static void Deserialize(IMessageReader reader, int clientVersion, out GameOptionsData options, out ChatType chatType)
         {
             reader.ReadPackedInt32(); // Hardcoded 0.
             options = GameOptionsData.DeserializeCreate(reader);
-            chatType = (ChatType)reader.ReadByte();
+
+            chatType = 0; // 默认值
+            
+            // 🚨 2021.3.5 才新增了 ChatType
+            if (clientVersion >= GameVersion.GetVersion(2021, 3, 5) && reader.Position < reader.Length)
+            {
+                chatType = (ChatType)reader.ReadByte();
+            }
         }
     }
 }

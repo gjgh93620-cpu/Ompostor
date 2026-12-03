@@ -54,7 +54,8 @@ namespace Ompostor.Server.Net.Redirector
 
                 case MessageFlags.JoinGame:
                 {
-                    Message01JoinGameC2S.Deserialize(reader, out var gameCode);
+                    // 🚨 传入 GameVersion 以兼容不同版本
+                    Message01JoinGameC2S.Deserialize(reader, GameVersion, out var gameCode);
 
                     using var packet = MessageWriter.Get(MessageType.Reliable);
                     var endpoint = await _nodeLocator.FindAsync(gameCode);

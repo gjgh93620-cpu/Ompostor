@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Ompostor.Api;
+using Ompostor.Api.Innersloth; // 🚨 修复 DisconnectReason
 using Ompostor.Api.Net.Inner;
 using Ompostor.Api.Net.Messages;
+using Ompostor.Api.Net.Messages.S2C;
 using Ompostor.Api.Unity;
+using Ompostor.Hazel; // 🚨 修复 MessageWriter
 using Ompostor.Server.Events.Meeting;
 using Ompostor.Server.Events.Player;
 using Ompostor.Server.Net.Inner;
@@ -17,8 +20,6 @@ namespace Ompostor.Server.Net.State
 {
     internal partial class Game
     {
-        private const int FakeClientId = int.MaxValue - 1;
-
         /// <summary>
         ///     Used for global object, spawned by the host.
         /// </summary>
@@ -65,7 +66,20 @@ namespace Ompostor.Server.Net.State
             if (toPlayer)
             {
                 var targetId = parent.ReadPackedInt32();
-                if (!TryGetPlayer(targetId, out target))
+
+                // 🚨 拦截诱饵假玩家
+                if (targetId == FakeClientId && !_gamedataFakeReceived && sender.IsHost)
+                {
+                    _gamedataFakeReceived = true;
+
+                    // Remove the fake client, we received the data.
+                    using (var message = MessageWriter.Get(MessageType.Reliable))
+                    {
+                        Message04RemovePlayerS2C.Serialize(message, false, Code, FakeClientId, HostId, DisconnectReason.ExitGame);
+                        await sender.Client.Connection.SendAsync(message);
+                    }
+                }
+                else if (!TryGetPlayer(targetId, out target))
                 {
                     _logger.LogWarning("Player {0} tried to send GameData to unknown player {1}.", sender.Client.Id, targetId);
                     return false;
@@ -90,7 +104,11 @@ namespace Ompostor.Server.Net.State
                         }
                         else
                         {
-                            _logger.LogWarning("Received DataFlag for unregistered NetId {0}.", netId);
+                            // 🚨 过滤掉未注册的 GameData(6) 和 LobbyBehaviour(5) 的警告
+                            if (netId != 5 && netId != 6)
+                            {
+                                _logger.LogWarning("Received DataFlag for unregistered NetId {0}.", netId);
+                            }
                         }
 
                         break;
@@ -132,7 +150,6 @@ namespace Ompostor.Server.Net.State
                             var ownerClientId = reader.ReadPackedInt32();
 
                             // Prevent fake client from being broadcasted.
-                            // TODO: Remove message from stream properly.
                             if (ownerClientId == FakeClientId)
                             {
                                 return false;
@@ -232,7 +249,7 @@ namespace Ompostor.Server.Net.State
                     {
                         // Sender is only allowed to change his own scene.
                         var clientId = reader.ReadPackedInt32();
-                        if (clientId != sender.Client.Id)
+                        if (clientId != sender.Client.Id && clientId != FakeClientId)
                         {
                             _logger.LogWarning(
                                 "Player {0} ({1}) tried to send SceneChangeFlag for another player.",
@@ -254,6 +271,7 @@ namespace Ompostor.Server.Net.State
                         break;
                     }
 
+                    // 🚨 恢复 2021.3.5 的 ClientInfoFlag (205)
                     case GameDataTag.ClientInfoFlag:
                     {
                         var clientId = reader.ReadPackedInt32();
@@ -328,8 +346,19 @@ namespace Ompostor.Server.Net.State
                     player.Character = control;
                     player.DisableSpawnTimeout();
 
+                    // 🚨 终极兜底：防止假玩家机制失败或延迟导致 GameData 依然为空
+                    if (GameNet.GameData == null)
+                    {
+                        _logger.LogWarning("GameData (NetId 6) was missing during player spawn. Forcing creation to prevent timeout.");
+                        var gameData = (InnerGameData)ActivatorUtilities.CreateInstance(_serviceProvider, typeof(InnerGameData), this);
+                        gameData.NetId = 6;
+                        gameData.OwnerId = -2; 
+                        AddNetObject(gameData);
+                        GameNet.GameData = gameData;
+                    }
+
                     // Hook up InnerPlayerControl <-> InnerPlayerControl.PlayerInfo.
-                    var playerInfo = GameNet.GameData!.GetPlayerById(control.PlayerId) ?? GameNet.GameData.AddPlayer(control);
+                    var playerInfo = GameNet.GameData.GetPlayerById(control.PlayerId) ?? GameNet.GameData.AddPlayer(control);
 
                     if (playerInfo != null)
                     {

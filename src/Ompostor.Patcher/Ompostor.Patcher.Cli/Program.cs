@@ -17,7 +17,7 @@ namespace Ompostor.Patcher.Cli
             {
                 new Option<string>(
                     "--address",
-                    "IP Address of the server, will prompt if not specified"
+                    "IP Address or Domain of the server, will prompt if not specified"
                 ),
                 new Option<string>(
                     "--name",
@@ -32,11 +32,12 @@ namespace Ompostor.Patcher.Cli
                 Modifier.Error += ModifierOnError;
                 Modifier.Saved += ModifierOnSaved;
 
-                Console.WriteLine("Welcome to Ompostor");
+                Console.WriteLine("Welcome to Ompostor Server Patcher");
 
-                if (Modifier.TryLoadRegionInfo(out var regionInfo))
+                // 🚨 修改：调用 TryLoadIp 而不是 TryLoadRegionInfo
+                if (Modifier.TryLoadIp(out var currentIp))
                 {
-                    Console.WriteLine($"Currently selected region: {regionInfo.Name} ({regionInfo.Ping}, {regionInfo.Servers.Count} server(s))");
+                    Console.WriteLine($"Currently selected server: {currentIp}");
                 }
 
                 if (address != null)
@@ -53,7 +54,7 @@ namespace Ompostor.Patcher.Cli
         private static void ModifierOnSaved(object sender, SavedEventArgs e)
         {
             Console.ForegroundColor = ConsoleColor.Green;
-            Console.WriteLine("The IP Address was saved, please (re)start Among Us.");
+            Console.WriteLine("The IP Address was saved, please (re)start Among Us v2021.3.5.");
             Console.ResetColor();
         }
 
@@ -71,14 +72,17 @@ namespace Ompostor.Patcher.Cli
 
         private static async Task PromptAsync()
         {
-            Console.WriteLine("Please enter in the IP Address of the server you would like to use for Among Us");
-            Console.WriteLine("If you want to stop playing on the server, simply select another region");
+            Console.WriteLine("Please enter the IP Address or Domain of the Ompostor server you would like to use:");
+            Console.WriteLine("If you want to stop playing on the private server, simply select another region in-game.");
 
             while (true)
             {
                 Console.Write("> ");
 
-                if (await Modifier.SaveIpAsync(Console.ReadLine()))
+                var input = Console.ReadLine();
+                if (string.IsNullOrWhiteSpace(input)) continue;
+
+                if (await Modifier.SaveIpAsync(input))
                 {
                     return;
                 }

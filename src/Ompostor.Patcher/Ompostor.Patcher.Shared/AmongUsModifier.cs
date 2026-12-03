@@ -5,11 +5,11 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Gameloop.Vdf;
 using Gameloop.Vdf.Linq;
 using Ompostor.Patcher.Shared.Events;
-using Ompostor.Patcher.Shared.Innersloth;
 using ErrorEventArgs = Ompostor.Patcher.Shared.Events.ErrorEventArgs;
 
 namespace Ompostor.Patcher.Shared
@@ -19,7 +19,7 @@ namespace Ompostor.Patcher.Shared
         private const uint AppId = 945360;
         public const string DefaultRegionName = "Ompostor";
         public const ushort DefaultPort = 22023;
-
+        
         private readonly string _amongUsDir;
         private readonly string _regionFile;
 
@@ -38,7 +38,8 @@ namespace Ompostor.Patcher.Shared
                 return;
 
             _amongUsDir = Path.Combine(appData, "Innersloth", "Among Us");
-            _regionFile = Path.Combine(_amongUsDir, "regionInfo.dat");
+            // 🚨 目标文件锁定为 regionInfo.json
+            _regionFile = Path.Combine(_amongUsDir, "regionInfo.json");
         }
 
         private string FindProtonAppData()
@@ -61,21 +62,15 @@ namespace Ompostor.Patcher.Shared
             if (!Directory.Exists(steamApps))
                 return null;
 
-            var libraries = new List<string>
-            {
-                steamApps,
-            };
+            var libraries = new List<string> { steamApps };
 
             var vdf = Path.Combine(steamApps, "libraryfolders.vdf");
             if (File.Exists(vdf))
             {
                 var libraryFolders = VdfConvert.Deserialize(File.ReadAllText(vdf));
-
                 foreach (var libraryFolder in libraryFolders.Value.Children<VProperty>())
                 {
-                    if (!int.TryParse(libraryFolder.Key, out _))
-                        continue;
-
+                    if (!int.TryParse(libraryFolder.Key, out _)) continue;
                     libraries.Add(Path.Combine(libraryFolder.Value.Value<string>(), "steamapps"));
                 }
             }
@@ -83,10 +78,7 @@ namespace Ompostor.Patcher.Shared
             foreach (var library in libraries)
             {
                 var path = Path.Combine(library, "compatdata", AppId.ToString(), "pfx", "drive_c", "users", "steamuser", "AppData", "LocalLow");
-                if (Directory.Exists(path))
-                {
-                    return path;
-                }
+                if (Directory.Exists(path)) return path;
             }
 
             return null;
@@ -94,39 +86,24 @@ namespace Ompostor.Patcher.Shared
 
         public async Task<bool> SaveIpAsync(string input)
         {
-            // Filter out whitespace.
             input = input.Trim();
 
-            // Split port from ip.
-            // Only IPv4 is supported so just do it simple.
             var ip = string.Empty;
-            var port = DefaultPort;
 
+            // 因为 3.5 版本不认端口，这里直接解析掉端口，只取 IP
             var parts = input.Split(':');
-            if (parts.Length >= 1)
-            {
-                ip = parts[0];
-            }
+            if (parts.Length >= 1) ip = parts[0];
 
-            if (parts.Length >= 2)
-            {
-                ushort.TryParse(parts[1], out port);
-            }
-
-            // Check if a valid IP address was entered.
             if (!IPAddress.TryParse(ip, out var ipAddress))
             {
-                // Attempt to resolve DNS.
                 try
                 {
                     var hostAddresses = await Dns.GetHostAddressesAsync(ip);
                     if (hostAddresses.Length == 0)
                     {
-                        OnError("输入的 IP 地址无效");
+                        OnError("输入的 IP 地址或域名无效");
                         return false;
                     }
-
-                    // Use first IPv4 result.
                     ipAddress = hostAddresses.First(x => x.AddressFamily == AddressFamily.InterNetwork);
                 }
                 catch (SocketException)
@@ -136,28 +113,24 @@ namespace Ompostor.Patcher.Shared
                 }
             }
 
-            // Only IPv4.
             if (ipAddress.AddressFamily == AddressFamily.InterNetworkV6)
             {
                 OnError("输入的 IP 地址无效，仅支持 IPv4");
                 return false;
             }
 
-            var result = WriteIp(ipAddress, port);
-            OnSaved(ip, port);
+            var result = WriteIp(ipAddress);
+            OnSaved(ip, 22023); // 默认端口 22023 仅用于 UI 提示
 
             return result;
         }
 
         /// <summary>
-        ///     Writes an IP Address to the Among Us region file.
+        ///     Writes an IP Address to the Among Us region file (JSON).
         /// </summary>
-        /// <param name="ipAddress">The IPv4 address to write.</param>
-        /// <param name="port"></param>
-        private bool WriteIp(IPAddress ipAddress, ushort port)
+        private bool WriteIp(IPAddress ipAddress)
         {
-            if (ipAddress == null ||
-                ipAddress.AddressFamily != AddressFamily.InterNetwork)
+            if (ipAddress == null || ipAddress.AddressFamily != AddressFamily.InterNetwork)
             {
                 throw new ArgumentException(nameof(ipAddress));
             }
@@ -168,81 +141,75 @@ namespace Ompostor.Patcher.Shared
                 return false;
             }
 
-            // 🚨 新增逻辑：在写入 .dat 之前，先尝试删除同目录下的 .json
-            var jsonRegionFile = Path.Combine(_amongUsDir, "regionInfo.json");
-            if (File.Exists(jsonRegionFile))
+            // 🚨 清理旧的 .dat 文件，防止 3.5 版本优先读取旧文件
+            var datRegionFile = Path.Combine(_amongUsDir, "regionInfo.dat");
+            if (File.Exists(datRegionFile))
             {
-                try
-                {
-                    File.Delete(jsonRegionFile);
-                }
-                catch (Exception ex)
-                {
-                    OnError($"无法删除旧的 regionInfo.json 文件，请手动删除。错误信息: {ex.Message}");
-                    // 这里我们选择继续尝试写入，但你可以选择直接 return false 中断流程
-                }
+                try { File.Delete(datRegionFile); } catch { }
             }
 
-            using (var file = File.Open(_regionFile, FileMode.Create, FileAccess.Write))
-            using (var writer = new BinaryWriter(file))
+            try
             {
                 var ip = ipAddress.ToString();
-                var region = new RegionInfo(RegionName, ip, new[]
-                {
-                    new ServerInfo($"{RegionName}-Master-1", ip, port),
-                });
+                
+                // 🚨 严格遵循你提供的 2021.3.5 格式（带有混淆字段，且不包含 Port）
+                // 注意：Fqdn 和 DefaultIp 都填入输入的 IP/域名
+                string jsonContent = $"{{\"NHKLLGFLCLM\":0,\"PBKMLNEHKHL\":[{{\"$type\":\"DnsRegionInfo, Assembly-CSharp\",\"Fqdn\":\"{ip}\",\"DefaultIp\":\"{ip}\",\"Name\":\"{RegionName}\",\"TranslateName\":0}}]}}";
 
-                region.Serialize(writer);
-
+                File.WriteAllText(_regionFile, jsonContent);
                 return true;
+            }
+            catch (Exception ex)
+            {
+                OnError($"写入 regionInfo.json 失败: {ex.Message}");
+                return false;
             }
         }
 
         /// <summary>
-        ///     Loads the existing region info from the Among Us.
+        ///     Loads the existing IP Address from the Among Us region file.
         /// </summary>
-        public bool TryLoadRegionInfo(out RegionInfo regionInfo)
+        public bool TryLoadIp(out string ipAddress)
         {
-            regionInfo = null;
+            ipAddress = null;
 
             if (!File.Exists(_regionFile))
             {
                 return false;
             }
 
-            using (var file = File.Open(_regionFile, FileMode.Open, FileAccess.Read))
-            using (var reader = new BinaryReader(file))
+            try
             {
-                try
+                var jsonString = File.ReadAllText(_regionFile);
+                
+                // 🚨 修改了这里：使用 using(){} 语法，兼容 C# 7.3
+                using (var document = JsonDocument.Parse(jsonString))
                 {
-                    regionInfo = RegionInfo.Deserialize(reader);
-                    return true;
-                }
-                catch (Exception exception)
-                {
-                    OnError("无法解析区域信息\n" + exception);
-                    return false;
+                    var root = document.RootElement;
+
+                    // 🚨 只解析 3.5 版本的混淆字段 PBKMLNEHKHL
+                    if (root.TryGetProperty("PBKMLNEHKHL", out var regionsArray) && 
+                        regionsArray.ValueKind == JsonValueKind.Array && 
+                        regionsArray.GetArrayLength() > 0)
+                    {
+                        var firstRegion = regionsArray[0];
+                        
+                        if (firstRegion.TryGetProperty("DefaultIp", out var defaultIp))
+                        {
+                            ipAddress = defaultIp.GetString();
+                        }
+                        else if (firstRegion.TryGetProperty("Fqdn", out var fqdn))
+                        {
+                            ipAddress = fqdn.GetString();
+                        }
+
+                        return !string.IsNullOrEmpty(ipAddress);
+                    }
                 }
             }
-        }
-
-        /// <summary>
-        ///     Loads the existing IP Address from the Among Us region file
-        ///     if it was set by Ompostor before.
-        /// </summary>
-        public bool TryLoadIp(out string ipAddress)
-        {
-            ipAddress = null;
-
-            if (!TryLoadRegionInfo(out var regionInfo))
+            catch (Exception exception)
             {
-                return false;
-            }
-
-            if ((regionInfo.Name == RegionName || regionInfo.Name == DefaultRegionName) && regionInfo.Servers.Count >= 1)
-            {
-                ipAddress = regionInfo.Servers.ElementAt(0).Ip;
-                return true;
+                OnError("无法解析 regionInfo.json，文件可能已损坏。\n" + exception.Message);
             }
 
             return false;

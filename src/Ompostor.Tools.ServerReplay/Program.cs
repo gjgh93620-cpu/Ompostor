@@ -196,7 +196,8 @@ namespace Ompostor.Tools.ServerReplay
 
                     if (tag == MessageFlags.HostGame)
                     {
-                        GameOptions.Add(clientId, Message00HostGameC2S.Deserialize(message, out _));
+                        // 🚨 修复点：补上版本号参数 GameVersion.GetVersion(2021, 3, 5)
+                        GameOptions.Add(clientId, Message00HostGameC2S.Deserialize(message, GameVersion.GetVersion(2021, 3, 5), out _));
                     }
                     else if (Connections.TryGetValue(clientId, out var client))
                     {

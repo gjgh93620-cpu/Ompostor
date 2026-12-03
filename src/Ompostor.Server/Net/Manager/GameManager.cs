@@ -52,10 +52,12 @@ namespace Ompostor.Server.Net.Manager
         }
 
         // 这里的 count = 10 是大厅列表显示的房间数量。
-        // 想显示更多，可以把 10 改成 20 等。
         public IEnumerable<Game> FindListings(MapFlags map, int impostorCount, GameKeywords language, int count = 10)
         {
             var results = 0;
+
+            // 🚨 排查日志 1：打印 3.5 客户端搜索时带的条件
+            _logger.LogInformation($"[Search] Client requested listing: Map={map}, Impostors={impostorCount}, Language={language}");
 
             // Find games that have not started yet.
             foreach (var (_, game) in _games.Where(x =>
@@ -63,19 +65,25 @@ namespace Ompostor.Server.Net.Manager
                 x.Value.GameState == GameStates.NotStarted &&
                 x.Value.PlayerCount < x.Value.Options.MaxPlayers))
             {
+                // 🚨 排查日志 2：打印旧版房间的真实属性
+                _logger.LogInformation($"[Search] Checking Game {game.Code}: IsPublic={game.IsPublic}, Map={game.Options.Map}, Impostors={game.Options.NumImpostors}, MaxPlayers={game.Options.MaxPlayers}");
+
                 // Check for options.
                 if (!map.HasFlag((MapFlags)(1 << (byte)game.Options.Map)))
                 {
+                    _logger.LogInformation($"[Search] Filtered out {game.Code}: Map mismatch.");
                     continue;
                 }
 
                 if (!language.HasFlag(game.Options.Keywords))
                 {
+                    _logger.LogInformation($"[Search] Filtered out {game.Code}: Language mismatch.");
                     continue;
                 }
 
                 if (impostorCount != 0 && game.Options.NumImpostors != impostorCount)
                 {
+                    _logger.LogInformation($"[Search] Filtered out {game.Code}: Impostor count mismatch.");
                     continue;
                 }
 
@@ -87,6 +95,11 @@ namespace Ompostor.Server.Net.Manager
                 {
                     yield break;
                 }
+            }
+            
+            if (results == 0)
+            {
+                _logger.LogInformation("[Search] No games found matching the criteria.");
             }
         }
 
