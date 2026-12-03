@@ -62,8 +62,8 @@ namespace Ompostor.Server.Net
             {
                 case MessageFlags.HostGame:
                 {
-                    // Read game settings.
-                    var gameInfo = Message00HostGameC2S.Deserialize(reader, out _);
+                    // 🚨 修复点 1：传入 GameVersion
+                    var gameInfo = Message00HostGameC2S.Deserialize(reader, GameVersion, out _);
 
                     // Create game.
                     var game = await _gameManager.CreateAsync(gameInfo);
@@ -80,7 +80,8 @@ namespace Ompostor.Server.Net
 
                 case MessageFlags.JoinGame:
                 {
-                    Message01JoinGameC2S.Deserialize(reader, out var gameCode);
+                    // 🚨 修复点 2：传入 GameVersion
+                    Message01JoinGameC2S.Deserialize(reader, GameVersion, out var gameCode);
 
                     var game = _gameManager.Find(gameCode);
                     if (game == null)
@@ -245,7 +246,8 @@ namespace Ompostor.Server.Net
 
                 case MessageFlags.GetGameListV2:
                 {
-                    Message16GetGameListC2S.Deserialize(reader, out var options, out _);
+                    // 🚨 修复点 3：传入 GameVersion
+                    Message16GetGameListC2S.Deserialize(reader, GameVersion, out var options, out _);
                     await OnRequestGameListAsync(options);
                     break;
                 }
@@ -331,7 +333,8 @@ namespace Ompostor.Server.Net
 
             var games = _gameManager.FindListings((MapFlags)options.Map, options.NumImpostors, options.Keywords);
 
-            Message16GetGameListS2C.Serialize(message, games);
+            // 🚨 修复点 4：传入 GameVersion
+            Message16GetGameListS2C.Serialize(message, GameVersion, games);
 
             return Connection.SendAsync(message);
         }

@@ -20,6 +20,9 @@ namespace Ompostor.Server.Net.Manager
     {
         private static readonly HashSet<int> SupportedVersions = new HashSet<int>
         {
+            GameVersion.GetVersion(2020, 09, 07),
+            GameVersion.GetVersion(2020, 10, 08),
+            GameVersion.GetVersion(2020, 11, 17),
             GameVersion.GetVersion(2021, 3, 5), // 2021.3.5
         };
 

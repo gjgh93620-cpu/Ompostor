@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
 using System.Numerics;
+using System.Threading;
 using System.Threading.Tasks;
 using Ompostor.Api.Events.Managers;
 using Ompostor.Api.Games;
@@ -12,7 +13,9 @@ using Ompostor.Api.Innersloth;
 using Ompostor.Api.Net;
 using Ompostor.Api.Net.Messages;
 using Ompostor.Api.Net.Messages.S2C;
+using Ompostor.Hazel; // 🚨 修复 MessageWriter
 using Ompostor.Server.Events;
+using Ompostor.Server.Net.Inner;
 using Ompostor.Server.Net.Manager;
 using Microsoft.Extensions.Logging;
 
@@ -20,6 +23,9 @@ namespace Ompostor.Server.Net.State
 {
     internal partial class Game
     {
+        // 🚨 假玩家常量
+        private const int FakeClientId = int.MaxValue - 1;
+
         private readonly ILogger<Game> _logger;
         private readonly IServiceProvider _serviceProvider;
         private readonly GameManager _gameManager;
@@ -27,6 +33,10 @@ namespace Ompostor.Server.Net.State
         private readonly ConcurrentDictionary<int, ClientPlayer> _players;
         private readonly HashSet<IPAddress> _bannedIps;
         private readonly IEventManager _eventManager;
+
+        // 🚨 假玩家初始化状态
+        private int _gamedataInitialized;
+        private bool _gamedataFakeReceived;
 
         public Game(
             ILogger<Game> logger,
@@ -108,12 +118,48 @@ namespace Ompostor.Server.Net.State
                 for (var i = 0; i < _players.Values.Count; i++)
                 {
                     var player = _players.Values.ElementAt(i);
-                    await player.Character!.NetworkTransform.SetPositionAsync(player, MapSpawn.Maps[Options.Map].GetSpawnLocation(i, PlayerCount, true), Vector2.Zero);
+                    if (player.Character == null) continue;
+
+                    var spawnIndex = i % 15;
+                    var spawnLocation = MapSpawn.Maps[Options.Map].GetSpawnLocation(spawnIndex, PlayerCount, true);
+                    
+                    await player.Character.NetworkTransform.SetPositionAsync(player, spawnLocation, Vector2.Zero);
                 }
 
                 GameState = GameStates.Started;
 
                 await _eventManager.CallAsync(new GameStartedEvent(this));
+            }
+        }
+
+        // 🚨 新增：诱饵假玩家逻辑（仅对旧版生效）
+        private async ValueTask InitGameDataAsync(ClientPlayer player)
+        {
+            if (Interlocked.Exchange(ref _gamedataInitialized, 1) != 0)
+            {
+                return;
+            }
+
+            // 🚨 双版本共存核心：只有旧版房主（< 2021.3.5）才需要骗包
+            if (player.Client.GameVersion >= GameVersion.GetVersion(2021, 3, 5))
+            {
+                return;
+            }
+
+            using (var message = MessageWriter.Get(MessageType.Reliable))
+            {
+                // Spawn a fake player.
+                Message01JoinGameS2C.SerializeJoin(message, false, Code, FakeClientId, HostId);
+
+                message.StartMessage(MessageFlags.GameData);
+                message.Write(Code);
+                message.StartMessage(GameDataTag.SceneChangeFlag);
+                message.WritePacked(FakeClientId);
+                message.Write("OnlineGame");
+                message.EndMessage();
+                message.EndMessage();
+
+                await player.Client.Connection.SendAsync(message);
             }
         }
 
