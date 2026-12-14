@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Threading.Tasks;
 using Ompostor.Api.Net.Inner.Objects.Components;
+using Ompostor.Api.Net.Messages.Rpcs;
 
 namespace Ompostor.Server.Net.Inner.Objects.Components
 {
@@ -16,8 +17,16 @@ namespace Ompostor.Server.Net.Inner.Objects.Components
             // Broadcast to all clients.
             using (var writer = _game.StartRpc(NetId, RpcCalls.SnapTo))
             {
-                writer.Write(position);
-                writer.Write(_lastSequenceId);
+                if (_game.IsLegacy2018)
+                {
+                    Rpc21SnapTo.SerializeLegacy(writer, position, _lastSequenceId);
+                }
+                else
+                {
+                    writer.Write(position);
+                    writer.Write(_lastSequenceId);
+                }
+
                 await _game.FinishRpcAsync(writer);
             }
         }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Ompostor.Api;
@@ -58,36 +58,70 @@ namespace Ompostor.Server.Net.Inner.Objects
 
             if (initialState)
             {
-                // TODO: (_systems[SystemTypes.Doors] as DoorsSystemType).SetDoors();
                 foreach (var systemType in SystemTypeHelpers.AllTypes)
                 {
+                    if (_game.IsLegacy2018 && systemType == SystemTypes.Sabotage)
+                    {
+                        continue;
+                    }
+
                     if (_systems.TryGetValue(systemType, out var system))
                     {
-                        system.Deserialize(reader, true);
+                        DeserializeSystem(system, reader, true);
                     }
                 }
             }
             else
             {
-                var count = reader.ReadPackedUInt32();
+                var dirtyBits = reader.ReadPackedUInt32();
 
                 foreach (var systemType in SystemTypeHelpers.AllTypes)
                 {
-                    // TODO: Not sure what is going on here, check.
-                    if ((count & 1 << (int)(systemType & (SystemTypes.ShipTasks | SystemTypes.Doors))) != 0L)
+                    if (_game.IsLegacy2018 && systemType == SystemTypes.Sabotage)
                     {
-                        if (_systems.TryGetValue(systemType, out var system))
-                        {
-                            system.Deserialize(reader, false);
-                        }
+                        continue;
+                    }
+
+                    if ((dirtyBits & (1u << (int)systemType)) != 0 && _systems.TryGetValue(systemType, out var system))
+                    {
+                        DeserializeSystem(system, reader, false);
                     }
                 }
             }
         }
 
+        private void DeserializeSystem(ISystemType system, IMessageReader reader, bool initialState)
+        {
+            if (!_game.IsLegacy2018)
+            {
+                system.Deserialize(reader, initialState);
+                return;
+            }
+
+            switch (system)
+            {
+                case MedScanSystem medScan:
+                    medScan.DeserializeLegacy(reader);
+                    break;
+                case ReactorSystemType reactor:
+                    reactor.DeserializeLegacy(reader);
+                    break;
+                case LifeSuppSystemType lifeSupp:
+                    lifeSupp.DeserializeLegacy(reader);
+                    break;
+                case HudOverrideSystemType hudOverride:
+                    hudOverride.DeserializeLegacy(reader);
+                    break;
+                default:
+                    system.Deserialize(reader, initialState);
+                    break;
+            }
+        }
+
         public override async ValueTask<bool> HandleRpcAsync(ClientPlayer sender, ClientPlayer? target, RpcCalls call, IMessageReader reader)
         {
-            if (!await ValidateCmd(call, sender, target))
+            // CloseDoorsOfType and RepairSystem are broadcast RPCs, so target is normally null.
+            if (!await ValidateBroadcast(call, sender, target))
             {
                 return false;
             }

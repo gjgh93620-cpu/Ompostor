@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Ompostor.Api.Innersloth;
 
 namespace Ompostor.Api.Games
@@ -42,6 +42,14 @@ namespace Ompostor.Api.Games
         public static GameCode Create()
         {
             return new GameCode(GameCodeParser.GenerateCode(6));
+        }
+
+        /// <summary>
+        ///     Creates a 4-character code that the 2018.11.14 client can parse and type.
+        /// </summary>
+        public static GameCode CreateLegacy()
+        {
+            return new GameCode(GameCodeParser.GenerateCode(4));
         }
 
         public static GameCode From(int value) => new GameCode(value);

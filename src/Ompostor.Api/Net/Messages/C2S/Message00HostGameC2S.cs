@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Ompostor.Api.Innersloth;
 
 namespace Ompostor.Api.Net.Messages.C2S
@@ -21,6 +21,14 @@ namespace Ompostor.Api.Net.Messages.C2S
         /// <returns>Deserialized <see cref="GameOptionsData" />.</returns>
         public static GameOptionsData Deserialize(IMessageReader reader, int clientVersion, out ChatType chatType)
         {
+            // The 2018.11.14 client sends an empty HostGame message. Options are synced later
+            // through PlayerControl.SyncSettings.
+            if (clientVersion == GameVersion.Legacy2018 || clientVersion == GameVersion.Legacy201896)
+            {
+                chatType = 0;
+                return GameOptionsData.CreateLegacyDefault();
+            }
+
             var gameOptionsData = GameOptionsData.DeserializeCreate(reader);
             
             // 默认旧版没有 ChatType，给个默认值

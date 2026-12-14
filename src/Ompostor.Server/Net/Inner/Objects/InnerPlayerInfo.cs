@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Ompostor.Api;
 using Ompostor.Api.Games;
@@ -72,6 +72,26 @@ namespace Ompostor.Server.Net.Inner.Objects
             {
                 Tasks[i] ??= new InnerGameData.TaskInfo();
                 Tasks[i].Deserialize(reader);
+            }
+        }
+
+        /// <summary>
+        ///     Deserializes the 2018.11.14 PlayerInfo layout (no Hat/Pet/Skin; Disconnected is a bool).
+        /// </summary>
+        public void DeserializeLegacy(IMessageReader reader)
+        {
+            PlayerName = reader.ReadString();
+            Color = (ColorType)reader.ReadByte();
+            Disconnected = reader.ReadBoolean();
+
+            var taskCount = reader.ReadByte();
+            Tasks = new List<InnerGameData.TaskInfo>(taskCount);
+
+            for (var i = 0; i < taskCount; i++)
+            {
+                var task = new InnerGameData.TaskInfo();
+                task.Deserialize(reader);
+                Tasks.Add(task);
             }
         }
     }

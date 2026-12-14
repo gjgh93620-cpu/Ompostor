@@ -64,6 +64,13 @@ namespace Ompostor.Hazel.Udp
         private volatile int pingsSinceAck = 0;
 
         /// <summary>
+        ///     Gets or sets a value indicating whether keepalives should use the old Hello packet
+        ///     instead of the newer Ping packet. The 2018.11.14 Hazel implementation has no Ping
+        ///     opcode and treats it as application data, so it never acknowledges it.
+        /// </summary>
+        public bool UseLegacyKeepAlive { get; set; }
+
+        /// <summary>
         ///     The timer creating keepalive pulses.
         /// </summary>
         private Timer keepAliveTimer;
@@ -88,13 +95,28 @@ namespace Ompostor.Hazel.Udp
             if (this.pingsSinceAck >= this.MissingPingsUntilDisconnect)
             {
                 this.DisposeKeepAliveTimer();
-                await this.DisconnectInternal(HazelInternalErrors.PingsWithoutResponse, $"Sent {this.pingsSinceAck} pings that remote has not responded to.");
+
+                var message = this.UseLegacyKeepAlive
+                    ? $"No traffic from remote for {this.pingsSinceAck} keepalive intervals."
+                    : $"Sent {this.pingsSinceAck} pings that remote has not responded to.";
+
+                await this.DisconnectInternal(HazelInternalErrors.PingsWithoutResponse, message);
                 return;
             }
 
             try
             {
                 Interlocked.Increment(ref pingsSinceAck);
+
+                if (this.UseLegacyKeepAlive)
+                {
+                    // The 2018 client keeps the connection alive with its own Hello
+                    // packets. Sending Ping (opcode 12) is unsupported, and sending a
+                    // reliable Hello can trip its reliable-window bookkeeping.
+                    // Just count the interval; incoming traffic resets pingsSinceAck.
+                    return;
+                }
+
                 await SendPing();
             }
             catch

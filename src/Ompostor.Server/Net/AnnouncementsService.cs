@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -67,9 +67,31 @@ namespace Ompostor.Server.Net
 
         private async ValueTask OnNewConnection(NewConnectionEventArgs e)
         {
+            try
+            {
             MessageHello.Deserialize(e.HandshakeData, out var announcementVersion, out var id, out var language);
 
             _logger.LogDebug("Client requested announcement (version: {Version}, id: {Id}, language: {Language})", announcementVersion, id, language);
+
+            if (announcementVersion == 1)
+            {
+                // 2018.11.14 expects a bare payload: packed id followed by the string,
+                // without the modern message tag/length header.
+                var legacyEvent = new AnnouncementRequestEvent(id, language);
+                await _eventManager.CallAsync(legacyEvent);
+
+                if (legacyEvent.Response.Announcement != null)
+                {
+                    using var writer = MessageWriter.Get(MessageType.Reliable);
+                    var announcement = legacyEvent.Response.Announcement.Value;
+                    writer.WritePacked(announcement.Id);
+                    writer.Write(announcement.Message);
+                    await e.Connection.SendAsync(writer);
+                }
+
+                await e.Connection.Disconnect(null);
+                return;
+            }
 
             if (announcementVersion != 2)
             {
@@ -111,6 +133,21 @@ namespace Ompostor.Server.Net
             }
 
             await e.Connection.Disconnect(null);
+        
+            }
+            catch (Exception ex)
+            {
+                // Random scanners send arbitrary bytes to 22024. Keep the log quiet.
+                _logger.LogDebug("Rejected invalid announcement handshake from {EndPoint}", e.Connection.EndPoint);
+
+                try
+                {
+                    await e.Connection.Disconnect("Invalid announcement handshake");
+                }
+                catch
+                {
+                }
+            }
         }
     }
 }

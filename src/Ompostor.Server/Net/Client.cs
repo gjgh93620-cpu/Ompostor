@@ -42,7 +42,10 @@ namespace Ompostor.Server.Net
                 return false;
             }
 
-            if (_antiCheatConfig.BanIpFromGame)
+            // Don't IP-ban for 2018 clients. Several players are usually behind the
+            // same NAT, and a single 2018 protocol false positive used to take the
+            // whole household/group offline. The offending client is still kicked.
+            if (_antiCheatConfig.BanIpFromGame && !IsLegacy2018 && !IsLegacy201896)
             {
                 Player?.Game.BanIp(Connection.EndPoint.Address);
             }
@@ -58,6 +61,16 @@ namespace Ompostor.Server.Net
 
             _logger.LogTrace("[{0}] Server got {1}.", Id, flag);
 
+            // A kicked/banned player can still have packets queued in the socket
+            // receive loop. Ignore them instead of dereferencing a cleared Player.
+            if (Player == null &&
+                flag != MessageFlags.HostGame &&
+                flag != MessageFlags.JoinGame &&
+                (flag != MessageFlags.GetGameList && flag != MessageFlags.GetGameListV2))
+            {
+                return;
+            }
+
             switch (flag)
             {
                 case MessageFlags.HostGame:
@@ -66,7 +79,7 @@ namespace Ompostor.Server.Net
                     var gameInfo = Message00HostGameC2S.Deserialize(reader, GameVersion, out _);
 
                     // Create game.
-                    var game = await _gameManager.CreateAsync(gameInfo);
+                    var game = await _gameManager.CreateAsync(gameInfo, GameVersion);
 
                     // Code in the packet below will be used in JoinGame.
                     using (var writer = MessageWriter.Get(MessageType.Reliable))
@@ -113,6 +126,9 @@ namespace Ompostor.Server.Net
                             break;
                         case GameJoinError.GameDestroyed:
                             await DisconnectAsync(DisconnectReason.Custom, DisconnectMessages.Destroyed);
+                            break;
+                        case GameJoinError.IncorrectVersion:
+                            await DisconnectAsync(DisconnectReason.IncorrectVersion);
                             break;
                         case GameJoinError.Custom:
                             await DisconnectAsync(DisconnectReason.Custom, result.Message);
@@ -244,6 +260,20 @@ namespace Ompostor.Server.Net
                     break;
                 }
 
+                case MessageFlags.GetGameList:
+                {
+                    // 2018.11.14 game list request. It has a completely different response format.
+                    if (!IsLegacy2018)
+                    {
+                        _logger.LogWarning("Modern client sent legacy GetGameList; ignoring.");
+                        break;
+                    }
+
+                    Message09GetGameListC2S.Deserialize(reader, out _);
+                    await OnRequestLegacyGameListAsync();
+                    break;
+                }
+
                 case MessageFlags.GetGameListV2:
                 {
                     // 🚨 修复点 3：传入 GameVersion
@@ -335,6 +365,20 @@ namespace Ompostor.Server.Net
 
             // 🚨 修复点 4：传入 GameVersion
             Message16GetGameListS2C.Serialize(message, GameVersion, games);
+
+            return Connection.SendAsync(message);
+        }
+
+        /// <summary>
+        ///     Triggered when a 2018.11.14 client requests the game listing.
+        /// </summary>
+        private ValueTask OnRequestLegacyGameListAsync()
+        {
+            using var message = MessageWriter.Get(MessageType.Reliable);
+
+            var games = _gameManager.FindLegacyListings();
+
+            Message09GetGameListS2C.Serialize(message, games);
 
             return Connection.SendAsync(message);
         }

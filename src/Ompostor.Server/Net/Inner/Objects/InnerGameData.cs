@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 // 改名为 Ompostor
 using Ompostor.Api;
@@ -20,6 +21,7 @@ namespace Ompostor.Server.Net.Inner.Objects
         private readonly ILogger<InnerGameData> _logger;
         private readonly Game _game;
         private readonly ConcurrentDictionary<byte, InnerPlayerInfo> _allPlayers;
+        private readonly List<byte> _playerOrder = new List<byte>();
 
         public InnerGameData(ILogger<InnerGameData> logger, Game game, IServiceProvider serviceProvider)
         {
@@ -34,6 +36,14 @@ namespace Ompostor.Server.Net.Inner.Objects
         public int PlayerCount => _allPlayers.Count;
 
         public IReadOnlyDictionary<byte, InnerPlayerInfo> Players => _allPlayers;
+
+        /// <summary>
+        ///     Gets the player order used by the host's GameData list. The 2018 meeting vote
+        ///     states are positional, so this order matters.
+        /// </summary>
+        public IReadOnlyList<byte> PlayerOrder => _playerOrder;
+
+        public bool GameStarted { get; private set; }
 
         public InnerPlayerInfo? GetPlayerById(byte id)
         {
@@ -54,6 +64,12 @@ namespace Ompostor.Server.Net.Inner.Objects
         {
             if (!await ValidateHost(CheatContext.Deserialize, sender))
             {
+                return;
+            }
+
+            if (sender.Client.IsLegacy2018)
+            {
+                DeserializeLegacy(reader, initialState);
                 return;
             }
 
@@ -78,6 +94,51 @@ namespace Ompostor.Server.Net.Inner.Objects
             else
             {
                 throw new NotImplementedException("This shouldn't happen, according to Among Us disassembly.");
+            }
+        }
+
+        private void DeserializeLegacy(IMessageReader reader, bool initialState)
+        {
+            if (initialState)
+            {
+                // Telemetry GUID. The 2018 client writes it as a length-prefixed byte array.
+                reader.ReadBytesAndSize();
+            }
+
+            GameStarted = reader.ReadBoolean();
+
+            var count = reader.ReadByte();
+            var order = new List<byte>(count);
+
+            for (var i = 0; i < count; i++)
+            {
+                var playerId = reader.ReadByte();
+                order.Add(playerId);
+
+                if (!_allPlayers.TryGetValue(playerId, out var playerInfo))
+                {
+                    playerInfo = new InnerPlayerInfo(playerId);
+                    _allPlayers[playerId] = playerInfo;
+                }
+
+                playerInfo.DeserializeLegacy(reader);
+            }
+
+            _playerOrder.Clear();
+            _playerOrder.AddRange(order);
+
+            if (!initialState)
+            {
+                // The 2018 host re-sends the whole list; players that were removed in the
+                // lobby are no longer present.
+                var seen = new HashSet<byte>(order);
+                foreach (var id in _allPlayers.Keys.ToList())
+                {
+                    if (!seen.Contains(id))
+                    {
+                        _allPlayers.TryRemove(id, out _);
+                    }
+                }
             }
         }
 
@@ -164,12 +225,16 @@ namespace Ompostor.Server.Net.Inner.Objects
 
             player.Tasks = new List<TaskInfo>(taskTypeIds.Length);
 
+            var index = 0;
             foreach (var taskId in taskTypeIds.ToArray())
             {
                 player.Tasks.Add(new TaskInfo
                 {
-                    Id = taskId,
+                    // The 2018 client stores the task index in TaskInfo.Id, not the task type.
+                    Id = _game.IsLegacy2018 ? (uint)index : taskId,
                 });
+
+                index++;
             }
         }
     }

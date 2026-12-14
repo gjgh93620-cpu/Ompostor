@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -151,6 +151,13 @@ namespace Ompostor.Server.Net.State
             if (_bannedIps.Contains(client.Connection.EndPoint.Address))
             {
                 return GameJoinResult.FromError(GameJoinError.Banned);
+            }
+
+            // 2018.11.14 and every other version use incompatible wire formats. Keep the
+            // generations isolated instead of trying to transcode relayed packets.
+            if (client.IsLegacy2018 != IsLegacy2018 || client.IsLegacy201896 != IsLegacy201896)
+            {
+                return GameJoinResult.FromError(GameJoinError.IncorrectVersion);
             }
 
             var player = client.Player;

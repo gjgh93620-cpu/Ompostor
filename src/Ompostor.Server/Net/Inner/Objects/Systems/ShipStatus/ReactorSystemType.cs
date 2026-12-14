@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Ompostor.Api.Net.Messages;
 
@@ -34,6 +34,15 @@ namespace Ompostor.Server.Net.Inner.Objects.Systems.ShipStatus
             {
                 UserConsolePairs.Add(new Tuple<byte, byte>(reader.ReadByte(), reader.ReadByte()));
             }
+        }
+
+        /// <summary>
+        ///     2018.11.14 only serializes the countdown.
+        /// </summary>
+        public void DeserializeLegacy(IMessageReader reader)
+        {
+            Countdown = reader.ReadSingle();
+            UserConsolePairs.Clear();
         }
     }
 }

@@ -201,6 +201,107 @@ namespace Ompostor.Api.Innersloth
         ///     Deserialize a ReadOnlyMemory object to this instance of the GameOptionsData object.
         /// </summary>
         /// <param name="memory">Memory containing the message/packet.</param>
+        /// <summary>
+        ///     Creates the defaults used when a 2018.11.14 client hosts a game. That client sends
+        ///     no options in <c>HostGame</c>, so the server has to pick sane defaults.
+        /// </summary>
+        public static GameOptionsData CreateLegacyDefault()
+        {
+            return new GameOptionsData
+            {
+                Version = 0,
+                MaxPlayers = 10,
+                Keywords = GameKeywords.English,
+                Map = MapTypes.Skeld,
+                PlayerSpeedMod = 1f,
+                CrewLightMod = 1f,
+                ImpostorLightMod = 1.5f,
+                KillCooldown = 15f,
+                NumCommonTasks = 1,
+                NumLongTasks = 1,
+                NumShortTasks = 2,
+                NumEmergencyMeetings = 1,
+                NumImpostors = 1,
+                KillDistance = KillDistances.Normal,
+                DiscussionTime = 15,
+                VotingTime = 0,
+                IsDefaults = true,
+                GhostsDoTasks = true,
+                EmergencyCooldown = 15,
+                ConfirmImpostor = true,
+                VisualTasks = true,
+                AnonymousVotes = false,
+                TaskBarUpdate = TaskBarUpdate.Always,
+            };
+        }
+
+        /// <summary>
+        ///     Serializes the 2018.11.14 <c>GameOptionsData</c> format.
+        /// </summary>
+        public void SerializeLegacy(BinaryWriter writer)
+        {
+            writer.Write(GameVersion.Legacy2018);
+            writer.Write(PlayerSpeedMod);
+            writer.Write(CrewLightMod);
+            writer.Write(ImpostorLightMod);
+            writer.Write(KillCooldown);
+            writer.Write(NumCommonTasks);
+            writer.Write(NumLongTasks);
+            writer.Write(NumShortTasks);
+            writer.Write(NumEmergencyMeetings);
+            writer.Write(NumImpostors);
+            writer.Write((int)KillDistance);
+            writer.Write(DiscussionTime);
+            writer.Write(VotingTime);
+            writer.Write(IsDefaults);
+        }
+
+        /// <summary>
+        ///     Deserializes the 2018.11.14 <c>GameOptionsData</c> format.
+        /// </summary>
+        public void DeserializeLegacy(ReadOnlyMemory<byte> memory)
+        {
+            var bytes = memory.Span;
+
+            if (bytes.Length < sizeof(int))
+            {
+                return;
+            }
+
+            var version = bytes.ReadInt32();
+            if (version != GameVersion.Legacy2018)
+            {
+                // Unknown/other format: keep the existing options.
+                return;
+            }
+
+            PlayerSpeedMod = bytes.ReadSingle();
+            CrewLightMod = bytes.ReadSingle();
+            ImpostorLightMod = bytes.ReadSingle();
+            KillCooldown = bytes.ReadSingle();
+            NumCommonTasks = bytes.ReadInt32();
+            NumLongTasks = bytes.ReadInt32();
+            NumShortTasks = bytes.ReadInt32();
+            NumEmergencyMeetings = bytes.ReadInt32();
+            NumImpostors = bytes.ReadInt32();
+            KillDistance = (KillDistances)bytes.ReadInt32();
+            DiscussionTime = bytes.ReadInt32();
+            VotingTime = bytes.ReadInt32();
+            IsDefaults = bytes.ReadBoolean();
+
+            // Fields that the 2018 client doesn't have in its options format.
+            Version = 0;
+            MaxPlayers = 10;
+            Keywords = GameKeywords.English;
+            Map = MapTypes.Skeld;
+            GhostsDoTasks = true;
+            EmergencyCooldown = 15;
+            ConfirmImpostor = true;
+            VisualTasks = true;
+            AnonymousVotes = false;
+            TaskBarUpdate = TaskBarUpdate.Always;
+        }
+
         public void Deserialize(ReadOnlyMemory<byte> memory)
         {
             var bytes = memory.Span;

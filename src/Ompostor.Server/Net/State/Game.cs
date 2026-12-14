@@ -1,4 +1,5 @@
-﻿using System;
+
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -13,7 +14,7 @@ using Ompostor.Api.Innersloth;
 using Ompostor.Api.Net;
 using Ompostor.Api.Net.Messages;
 using Ompostor.Api.Net.Messages.S2C;
-using Ompostor.Hazel; // 🚨 修复 MessageWriter
+using Ompostor.Hazel;
 using Ompostor.Server.Events;
 using Ompostor.Server.Net.Inner;
 using Ompostor.Server.Net.Manager;
@@ -23,8 +24,14 @@ namespace Ompostor.Server.Net.State
 {
     internal partial class Game
     {
-        // 🚨 假玩家常量
+        // 假玩家常量
         private const int FakeClientId = int.MaxValue - 1;
+
+        // 大厅等待超时时间
+        private static readonly TimeSpan LobbyTimeout = TimeSpan.FromMinutes(10);
+
+        // 大厅超时取消令牌
+        private readonly CancellationTokenSource _lobbyTimeoutCts = new();
 
         private readonly ILogger<Game> _logger;
         private readonly IServiceProvider _serviceProvider;
@@ -34,7 +41,7 @@ namespace Ompostor.Server.Net.State
         private readonly HashSet<IPAddress> _bannedIps;
         private readonly IEventManager _eventManager;
 
-        // 🚨 假玩家初始化状态
+        // 假玩家初始化状态
         private int _gamedataInitialized;
         private bool _gamedataFakeReceived;
 
@@ -46,7 +53,9 @@ namespace Ompostor.Server.Net.State
             GameCode code,
             GameOptionsData options,
             ClientManager clientManager,
-            IEventManager eventManager)
+            IEventManager eventManager,
+            bool isLegacy2018,
+            bool isLegacy201896)
         {
             _logger = logger;
             _serviceProvider = serviceProvider;
@@ -60,9 +69,24 @@ namespace Ompostor.Server.Net.State
             GameState = GameStates.NotStarted;
             GameNet = new GameNet();
             Options = options;
+            IsLegacy2018 = isLegacy2018;
+            IsLegacy201896 = isLegacy201896;
+
+            if (isLegacy2018 || isLegacy201896)
+            {
+                // Both 2018 clients only support The Skeld, 10 players and 10 colors.
+                Options.Version = 0;
+                Options.MaxPlayers = 10;
+                Options.Map = MapTypes.Skeld;
+                Options.Keywords = GameKeywords.English;
+            }
+
             _clientManager = clientManager;
             _eventManager = eventManager;
             Items = new ConcurrentDictionary<object, object>();
+
+            // 房间创建后开始大厅等待计时
+            _ = CloseLobbyAfterTimeoutAsync(_lobbyTimeoutCts.Token);
         }
 
         public IPEndPoint PublicIp { get; }
@@ -70,6 +94,12 @@ namespace Ompostor.Server.Net.State
         public GameCode Code { get; }
 
         public bool IsPublic { get; private set; }
+
+        /// <inheritdoc />
+        public bool IsLegacy2018 { get; }
+
+        /// <inheritdoc />
+        public bool IsLegacy201896 { get; }
 
         public string? DisplayName { get; set; }
 
@@ -108,22 +138,104 @@ namespace Ompostor.Server.Net.State
 
         public ValueTask EndAsync()
         {
+            // 房间关闭时取消大厅计时
+            _lobbyTimeoutCts.Cancel();
+
             return _gameManager.RemoveAsync(Code);
+        }
+
+        /// <summary>
+        /// 大厅等待超时自动关闭
+        /// </summary>
+        private async Task CloseLobbyAfterTimeoutAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                await Task.Delay(LobbyTimeout, cancellationToken);
+
+                // 只有仍处于等待大厅状态的房间才关闭
+                if (GameState == GameStates.NotStarted)
+                {
+                    _logger.LogWarning(
+                        "Game {GameCode} has been waiting in lobby for 10 minutes. Closing.",
+                        Code
+                    );
+
+                    await EndAsync();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // 游戏开始或房间关闭，正常取消计时
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Failed to close lobby timeout game {GameCode}.",
+                    Code
+                );
+            }
+        }
+
+        // 强制开始游戏，供插件直接调用
+        public async ValueTask ForceStartGameAsync()
+        {
+            if (GameState != GameStates.NotStarted)
+            {
+                return;
+            }
+
+            try
+            {
+                // 1. 将服务器状态改为 Starting
+                GameState = GameStates.Starting;
+
+                // 2. 手动构造并发送开始游戏包
+                using (var writer = MessageWriter.Get(MessageType.Reliable))
+                {
+                    writer.StartMessage(MessageFlags.StartGame);
+                    writer.Write(Code);
+                    writer.EndMessage();
+                    await SendToAllAsync(writer);
+                }
+
+                // 3. 触发服务器开始逻辑
+                await StartedAsync();
+
+                _logger.LogInformation("Game force started via API.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to force start game.");
+            }
         }
 
         internal async ValueTask StartedAsync()
         {
             if (GameState == GameStates.Starting)
             {
+                // 游戏开始，取消大厅超时计时
+                _lobbyTimeoutCts.Cancel();
+
                 for (var i = 0; i < _players.Values.Count; i++)
                 {
                     var player = _players.Values.ElementAt(i);
-                    if (player.Character == null) continue;
+
+                    if (player.Character == null)
+                    {
+                        continue;
+                    }
 
                     var spawnIndex = i % 15;
-                    var spawnLocation = MapSpawn.Maps[Options.Map].GetSpawnLocation(spawnIndex, PlayerCount, true);
-                    
-                    await player.Character.NetworkTransform.SetPositionAsync(player, spawnLocation, Vector2.Zero);
+                    var spawnLocation = MapSpawn.Maps[Options.Map]
+                        .GetSpawnLocation(spawnIndex, PlayerCount, true);
+
+                    await player.Character.NetworkTransform.SetPositionAsync(
+                        player,
+                        spawnLocation,
+                        Vector2.Zero
+                    );
                 }
 
                 GameState = GameStates.Started;
@@ -132,15 +244,22 @@ namespace Ompostor.Server.Net.State
             }
         }
 
-        // 🚨 新增：诱饵假玩家逻辑（仅对旧版生效）
+        // 诱饵假玩家逻辑（仅对旧版生效）
         private async ValueTask InitGameDataAsync(ClientPlayer player)
         {
+            // 2018.11.14 creates its own GameData when it changes to the OnlineGame scene, so
+            // the fake-player workaround used for 2020 clients must not run here.
+            if (IsLegacy2018 || IsLegacy201896)
+            {
+                return;
+            }
+
             if (Interlocked.Exchange(ref _gamedataInitialized, 1) != 0)
             {
                 return;
             }
 
-            // 🚨 双版本共存核心：只有旧版房主（< 2021.3.5）才需要骗包
+            // 只有旧版房主（< 2021.3.5）才需要骗包
             if (player.Client.GameVersion >= GameVersion.GetVersion(2021, 3, 5))
             {
                 return;
@@ -149,7 +268,13 @@ namespace Ompostor.Server.Net.State
             using (var message = MessageWriter.Get(MessageType.Reliable))
             {
                 // Spawn a fake player.
-                Message01JoinGameS2C.SerializeJoin(message, false, Code, FakeClientId, HostId);
+                Message01JoinGameS2C.SerializeJoin(
+                    message,
+                    false,
+                    Code,
+                    FakeClientId,
+                    HostId
+                );
 
                 message.StartMessage(MessageFlags.GameData);
                 message.Write(Code);
@@ -163,14 +288,24 @@ namespace Ompostor.Server.Net.State
             }
         }
 
-        private ValueTask BroadcastJoinMessage(IMessageWriter message, bool clear, ClientPlayer player)
+        private ValueTask BroadcastJoinMessage(
+            IMessageWriter message,
+            bool clear,
+            ClientPlayer player)
         {
-            Message01JoinGameS2C.SerializeJoin(message, clear, Code, player.Client.Id, HostId);
+            Message01JoinGameS2C.SerializeJoin(
+                message,
+                clear,
+                Code,
+                player.Client.Id,
+                HostId
+            );
 
             return SendToAllExceptAsync(message, player.Client.Id);
         }
 
-        private IEnumerable<IHazelConnection> GetConnections(Func<IClientPlayer, bool> filter)
+        private IEnumerable<IHazelConnection> GetConnections(
+            Func<IClientPlayer, bool> filter)
         {
             return Players
                 .Where(filter)

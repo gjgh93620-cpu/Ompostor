@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Ompostor.Api.Innersloth;
 using Ompostor.Api.Net.Messages;
@@ -27,6 +27,16 @@ namespace Ompostor.Api.Net
         ///     The name is provided by the player and should not be used to store persisted data.
         /// </remarks>
         string Name { get; }
+
+        /// <summary>
+        ///     Gets a value indicating whether the client uses the 2018.11.14 protocol.
+        /// </summary>
+        bool IsLegacy2018 { get; }
+
+        /// <summary>
+        ///     Gets a value indicating whether the client uses the 2018.9.6 protocol.
+        /// </summary>
+        bool IsLegacy201896 { get; }
 
         /// <summary>
         ///     Gets mods sent by client in modded handshake.

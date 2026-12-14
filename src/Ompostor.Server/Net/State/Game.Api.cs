@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net;
 using System.Threading.Tasks;
 using Ompostor.Api;
@@ -7,6 +7,7 @@ using Ompostor.Api.Innersloth;
 using Ompostor.Api.Net;
 using Ompostor.Api.Net.Inner;
 using Ompostor.Api.Net.Messages;
+using Ompostor.Api.Net.Messages.Rpcs;
 using Ompostor.Hazel;
 using Ompostor.Server.Net.Inner;
 
@@ -36,11 +37,18 @@ namespace Ompostor.Server.Net.State
                 // If this is not done, the host will overwrite changes later with the defaults.
                 Options.IsDefaults = false;
 
-                await using (var memory = new MemoryStream())
-                await using (var writerBin = new BinaryWriter(memory))
+                if (IsLegacy2018)
                 {
-                    Options.Serialize(writerBin, GameOptionsData.LatestVersion);
-                    writer.WriteBytesAndSize(memory.ToArray());
+                    Rpc02SyncSettings.SerializeLegacy(writer, Options);
+                }
+                else
+                {
+                    await using (var memory = new MemoryStream())
+                    await using (var writerBin = new BinaryWriter(memory))
+                    {
+                        Options.Serialize(writerBin, GameOptionsData.LatestVersion);
+                        writer.WriteBytesAndSize(memory.ToArray());
+                    }
                 }
 
                 await FinishRpcAsync(writer);

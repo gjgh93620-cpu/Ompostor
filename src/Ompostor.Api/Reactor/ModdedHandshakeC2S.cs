@@ -8,7 +8,16 @@ namespace Ompostor.Api.Reactor
         public static void Deserialize(IMessageReader reader, out int clientVersion, out string name, out ISet<Mod>? mods)
         {
             clientVersion = reader.ReadInt32();
-            name = reader.ReadString();
+
+            // 2018.9.6 sends only the version; the name arrives in its PlayerControl spawn.
+            if (reader.Length > reader.Position)
+            {
+                name = reader.ReadString();
+            }
+            else
+            {
+                name = "Player";
+            }
 
             if (reader.Length > reader.Position)
             {

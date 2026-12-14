@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Tasks;
+using Ompostor.Api.Innersloth;
 using Ompostor.Api.Reactor;
 using Ompostor.Hazel;
 using Ompostor.Hazel.Udp;
@@ -59,13 +60,36 @@ namespace Ompostor.Server.Net
 
         private async ValueTask OnNewConnection(NewConnectionEventArgs e)
         {
-            // Handshake.
-            ModdedHandshakeC2S.Deserialize(e.HandshakeData, out var clientVersion, out var name, out var mods);
+            try
+            {
+                // Handshake.
+                ModdedHandshakeC2S.Deserialize(e.HandshakeData, out var clientVersion, out var name, out var mods);
 
-            var connection = new HazelConnection(e.Connection, _connectionLogger);
+                if (e.Connection is UdpConnection udpConnection)
+                {
+                    // The 2018.11.14 client has no Ping opcode; use Hello keepalives for it.
+                    udpConnection.UseLegacyKeepAlive = GameVersion.IsAnyLegacy2018(clientVersion);
+                }
 
-            // Register client
-            await _clientManager.RegisterConnectionAsync(connection, name, clientVersion, mods);
+                var connection = new HazelConnection(e.Connection, _connectionLogger);
+
+                // Register client
+                await _clientManager.RegisterConnectionAsync(connection, name, clientVersion, mods);
+            }
+            catch (Exception ex)
+            {
+                // Random internet scanners and truncated packets often send a Hello
+                // with an invalid handshake. Don't let them produce error-level logs.
+                _logger.LogDebug("Rejected invalid handshake from {EndPoint}", e.Connection.EndPoint);
+
+                try
+                {
+                    await e.Connection.Disconnect("Invalid handshake");
+                }
+                catch
+                {
+                }
+            }
         }
     }
 }

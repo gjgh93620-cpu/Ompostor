@@ -24,6 +24,13 @@ namespace Ompostor.Server.Net.Inner.Objects
         private static readonly byte ColorsCount = (byte)Enum.GetValues<ColorType>().Length;
 
         private readonly ILogger<InnerPlayerControl> _logger;
+
+        private bool _legacyInitialImpostor;
+        private bool _legacyInitialDead;
+        private bool _legacyHasInitial;
+        private string? _legacyInitialName;
+        private ColorType _legacyInitialColor;
+        private HatType _legacyInitialHat;
         private readonly IEventManager _eventManager;
         private readonly Game _game;
         private readonly IDateTimeProvider _dateTimeProvider;
@@ -72,6 +79,79 @@ namespace Ompostor.Server.Net.Inner.Objects
                 return;
             }
 
+            if (sender.Client.IsLegacy201896)
+            {
+                if (initialState)
+                {
+                    var name = reader.ReadString();
+                    var color = (ColorType)reader.ReadByte();
+
+                    IsNew = reader.ReadBoolean();
+
+                    var flags = reader.ReadByte();
+                    _legacyInitialImpostor = (flags & 1) != 0;
+                    _legacyInitialDead = (flags & 2) != 0;
+                    _legacyHasInitial = true;
+                    _legacyInitialName = name;
+                    _legacyInitialColor = color;
+                    _legacyInitialHat = 0;
+
+                    PlayerId = reader.ReadByte();
+                    ApplyLegacyInitialFlags();
+                }
+                else
+                {
+                    var flags = reader.ReadByte();
+                    PlayerId = reader.ReadByte();
+
+                    if (PlayerInfo != null)
+                    {
+                        PlayerInfo.IsImpostor = (flags & 1) != 0;
+                        PlayerInfo.IsDead = (flags & 2) != 0;
+                    }
+                }
+
+                return;
+            }
+
+            if (sender.Client.IsLegacy2018)
+            {
+                if (initialState)
+                {
+                    var name = reader.ReadString();
+                    var color = (ColorType)reader.ReadByte();
+                    var hat = (HatType)reader.ReadPackedUInt32();
+
+                    IsNew = reader.ReadBoolean();
+
+                    var flags = reader.ReadByte();
+                    _legacyInitialImpostor = (flags & 1) != 0;
+                    _legacyInitialDead = (flags & 2) != 0;
+
+                    _legacyHasInitial = true;
+                    _legacyInitialName = name;
+                    _legacyInitialColor = color;
+                    _legacyInitialHat = hat;
+
+                    PlayerId = reader.ReadByte();
+
+                    ApplyLegacyInitialFlags();
+                }
+                else
+                {
+                    var flags = reader.ReadByte();
+                    PlayerId = reader.ReadByte();
+
+                    if (PlayerInfo != null)
+                    {
+                        PlayerInfo.IsImpostor = (flags & 1) != 0;
+                        PlayerInfo.IsDead = (flags & 2) != 0;
+                    }
+                }
+
+                return;
+            }
+
             if (initialState)
             {
                 IsNew = reader.ReadBoolean();
@@ -80,214 +160,157 @@ namespace Ompostor.Server.Net.Inner.Objects
             PlayerId = reader.ReadByte();
         }
 
+        /// <summary>
+        ///     Applies the flags that were read before the PlayerInfo was linked.
+        /// </summary>
+        internal void ApplyLegacyInitialFlags()
+        {
+            if ((!_game.IsLegacy2018 && !_game.IsLegacy201896) || PlayerInfo == null)
+            {
+                return;
+            }
+
+            if (_legacyHasInitial)
+            {
+                PlayerInfo.PlayerName = _legacyInitialName ?? PlayerInfo.PlayerName;
+                PlayerInfo.Color = _legacyInitialColor;
+                PlayerInfo.Hat = _legacyInitialHat;
+            }
+
+            if (_legacyInitialImpostor)
+            {
+                PlayerInfo.IsImpostor = true;
+            }
+
+            if (_legacyInitialDead)
+            {
+                PlayerInfo.IsDead = true;
+            }
+        }
+
         public override async ValueTask<bool> HandleRpcAsync(ClientPlayer sender, ClientPlayer? target, RpcCalls call, IMessageReader reader)
         {
             switch (call)
             {
                 case RpcCalls.PlayAnimation:
-                {
-                    if (!await ValidateOwnership(call, sender))
-                    {
-                        return false;
-                    }
-
+                    if (!await ValidateOwnership(call, sender)) return false;
                     Rpc00PlayAnimation.Deserialize(reader, out var task);
                     break;
-                }
-
                 case RpcCalls.CompleteTask:
-                {
-                    if (!await ValidateOwnership(call, sender))
-                    {
-                        return false;
-                    }
-
+                    if (!await ValidateOwnership(call, sender)) return false;
                     Rpc01CompleteTask.Deserialize(reader, out var taskId);
                     await HandleCompleteTask(sender, taskId);
                     break;
-                }
-
                 case RpcCalls.SyncSettings:
-                {
-                    if (!await ValidateHost(call, sender))
+                    if (!await ValidateHost(call, sender)) return false;
+
+                    if (sender.Client.IsLegacy2018)
                     {
-                        return false;
+                        Rpc02SyncSettings.DeserializeLegacy(reader, _game.Options);
+                    }
+                    else
+                    {
+                        Rpc02SyncSettings.Deserialize(reader, _game.Options);
                     }
 
-                    Rpc02SyncSettings.Deserialize(reader, _game.Options);
                     break;
-                }
-
                 case RpcCalls.SetInfected:
-                {
-                    if (!await ValidateOwnership(call, sender) || !await ValidateHost(call, sender))
+                    if (!await ValidateOwnership(call, sender) || !await ValidateHost(call, sender)) return false;
+
+                    ReadOnlyMemory<byte> infectedIds;
+                    if (sender.Client.IsLegacy2018)
                     {
-                        return false;
+                        Rpc03SetInfected.DeserializeLegacy(reader, _game, out infectedIds);
+                    }
+                    else
+                    {
+                        Rpc03SetInfected.Deserialize(reader, out infectedIds);
                     }
 
-                    Rpc03SetInfected.Deserialize(reader, out var infectedIds);
                     await HandleSetInfected(infectedIds);
                     break;
-                }
-
                 case RpcCalls.CheckName:
-                {
-                    if (!await ValidateOwnership(call, sender) || !await ValidateCmd(call, sender, target))
-                    {
-                        return false;
-                    }
-
+                    if (!await ValidateOwnership(call, sender) || !await ValidateCmd(call, sender, target)) return false;
                     Rpc05CheckName.Deserialize(reader, out var name);
                     return await HandleCheckName(sender, name);
-                }
-
                 case RpcCalls.SetName:
-                {
-                    if (!await ValidateHost(call, sender))
-                    {
-                        return false;
-                    }
-
-                    Rpc06SetName.Deserialize(reader, out var name);
-                    return await HandleSetName(sender, name);
-                }
-
+                    if (!await ValidateHost(call, sender)) return false;
+                    Rpc06SetName.Deserialize(reader, out var newName);
+                    return await HandleSetName(sender, newName);
                 case RpcCalls.CheckColor:
-                {
-                    if (!await ValidateOwnership(call, sender) || !await ValidateCmd(call, sender, target))
-                    {
-                        return false;
-                    }
-
-                    Rpc07CheckColor.Deserialize(reader, out var color);
-                    return await HandleCheckColor(sender, color);
-                }
-
+                    if (!await ValidateOwnership(call, sender) || !await ValidateCmd(call, sender, target)) return false;
+                    Rpc07CheckColor.Deserialize(reader, out var checkColor);
+                    return await HandleCheckColor(sender, checkColor);
                 case RpcCalls.SetColor:
-                {
-                    if (!await ValidateHost(call, sender))
-                    {
-                        return false;
-                    }
-
+                    if (!await ValidateHost(call, sender)) return false;
                     Rpc08SetColor.Deserialize(reader, out var color);
                     return await HandleSetColor(sender, color);
-                }
-
                 case RpcCalls.SetHat:
-                {
-                    if (!await ValidateOwnership(call, sender))
-                    {
-                        return false;
-                    }
-
+                    if (!await ValidateOwnership(call, sender)) return false;
                     Rpc09SetHat.Deserialize(reader, out var hat);
                     return await HandleSetHat(sender, hat);
-                }
-
                 case RpcCalls.SetSkin:
-                {
-                    if (!await ValidateOwnership(call, sender))
-                    {
-                        return false;
-                    }
-
+                    if (!await ValidateOwnership(call, sender)) return false;
                     Rpc10SetSkin.Deserialize(reader, out var skin);
                     return await HandleSetSkin(sender, skin);
-                }
-
                 case RpcCalls.ReportDeadBody:
-                {
-                    if (!await ValidateOwnership(call, sender))
+                    // The 2018 client can report on a PlayerControl that the server
+                    // associates with a different client after a rejoin/host migration.
+                    // Reporting is host-authoritative, so don't kick for this.
+                    if (!sender.Client.IsLegacy2018 && !await ValidateOwnership(call, sender)) return false;
+
+                    byte targetId;
+                    if (sender.Client.IsLegacy2018)
                     {
-                        return false;
+                        Rpc11ReportDeadBody.DeserializeLegacy(reader, _game, out targetId);
+                    }
+                    else
+                    {
+                        Rpc11ReportDeadBody.Deserialize(reader, out targetId);
                     }
 
-                    Rpc11ReportDeadBody.Deserialize(reader, out var targetId);
                     break;
-                }
-
                 case RpcCalls.MurderPlayer:
-                {
-                    if (!await ValidateOwnership(call, sender) || !await ValidateImpostor(RpcCalls.MurderPlayer, sender, PlayerInfo))
-                    {
-                        return false;
-                    }
-
+                    if (!await ValidateOwnership(call, sender) || !await ValidateImpostor(RpcCalls.MurderPlayer, sender, PlayerInfo)) return false;
                     Rpc12MurderPlayer.Deserialize(reader, _game, out var murdered);
                     return await HandleMurderPlayer(sender, murdered);
-                }
-
                 case RpcCalls.SendChat:
-                {
-                    if (!await ValidateOwnership(call, sender))
-                    {
-                        return false;
-                    }
-
+                    if (!await ValidateOwnership(call, sender)) return false;
                     Rpc13SendChat.Deserialize(reader, out var message);
                     return await HandleSendChat(sender, message);
-                }
-
                 case RpcCalls.StartMeeting:
-                {
-                    if (!await ValidateHost(call, sender))
+                    if (sender.Client.IsLegacy2018)
                     {
-                        return false;
+                        // 2018 lets any player report a body or call an emergency meeting, and
+                        // its local reporter object can be stale after a rejoin. Never kick the
+                        // host (or a client) for this; just relay the meeting trigger.
+                        Rpc14StartMeeting.DeserializeLegacy(reader, _game, out var legacyMeetingTargetId);
+                        await HandleStartMeeting(legacyMeetingTargetId);
+                        break;
                     }
 
-                    Rpc14StartMeeting.Deserialize(reader, out var targetId);
-                    await HandleStartMeeting(targetId);
+                    if (!await ValidateHost(call, sender)) return false;
+                    Rpc14StartMeeting.Deserialize(reader, out var meetingTargetId);
+                    await HandleStartMeeting(meetingTargetId);
                     break;
-                }
-
                 case RpcCalls.SetScanner:
-                {
-                    if (!await ValidateOwnership(call, sender))
-                    {
-                        return false;
-                    }
-
+                    if (!await ValidateOwnership(call, sender)) return false;
                     Rpc15SetScanner.Deserialize(reader, out var on, out var scannerCount);
                     break;
-                }
-
                 case RpcCalls.SendChatNote:
-                {
-                    if (!await ValidateOwnership(call, sender))
-                    {
-                        return false;
-                    }
-
+                    if (!await ValidateOwnership(call, sender)) return false;
                     Rpc16SendChatNote.Deserialize(reader, out var playerId, out var chatNoteType);
                     break;
-                }
-
                 case RpcCalls.SetPet:
-                {
-                    if (!await ValidateOwnership(call, sender))
-                    {
-                        return false;
-                    }
-
+                    if (!await ValidateOwnership(call, sender)) return false;
                     Rpc17SetPet.Deserialize(reader, out var pet);
                     return await HandleSetPet(sender, pet);
-                }
-
                 case RpcCalls.SetStartCounter:
-                {
-                    if (!await ValidateOwnership(call, sender))
-                    {
-                        return false;
-                    }
-
+                    if (!await ValidateOwnership(call, sender)) return false;
                     Rpc18SetStartCounter.Deserialize(reader, out var sequenceId, out var startCounter);
                     return await HandleSetStartCounter(sender, sequenceId, startCounter);
-                }
-
                 case RpcCalls.CustomRpc:
                     return await HandleCustomRpc(reader, _game);
-
                 default:
                     return await UnregisteredCall(call, sender);
             }
@@ -297,12 +320,20 @@ namespace Ompostor.Server.Net.Inner.Objects
 
         internal void Die(DeathReason reason)
         {
-            PlayerInfo.IsDead = true;
-            PlayerInfo.LastDeathReason = reason;
+            if (PlayerInfo == null)
+            {
+                _logger.LogWarning("Tried to kill player that didn't have a PlayerInfo set, this shouldn't happen");
+            }
+            else
+            {
+                PlayerInfo.IsDead = true;
+                PlayerInfo.LastDeathReason = reason;
+            }
         }
 
         private async ValueTask HandleCompleteTask(ClientPlayer sender, uint taskId)
         {
+            if (PlayerInfo == null) return;
             var task = PlayerInfo.Tasks.ElementAtOrDefault((int)taskId);
 
             if (task != null)
@@ -335,16 +366,7 @@ namespace Ompostor.Server.Net.Inner.Objects
 
         private async ValueTask<bool> HandleCheckName(ClientPlayer sender, string name)
         {
-            // 🚨 移除 10 字符限制，允许插件赋予超长名字
-            // if (name.Length > 10)
-            // {
-            //     if (await sender.Client.ReportCheatAsync(RpcCalls.CheckName, "Client sent name exceeding 10 characters"))
-            //     {
-            //         return false;
-            //     }
-            // }
-
-            if (string.IsNullOrWhiteSpace(name) || !name.All(TextBox.IsCharAllowed))
+            if (!_game.IsLegacy2018 && (string.IsNullOrWhiteSpace(name) || !name.All(TextBox.IsCharAllowed)))
             {
                 if (await sender.Client.ReportCheatAsync(RpcCalls.CheckName, "Client sent name containing illegal characters"))
                 {
@@ -352,52 +374,34 @@ namespace Ompostor.Server.Net.Inner.Objects
                 }
             }
 
-            // 🚨 移除和握手名的强校验，防止插件发包被拦截
-            // if (sender.Client.Name != name)
-            // {
-            //     if (await sender.Client.ReportCheatAsync(RpcCalls.CheckName, "Client sent name not matching his name from handshake"))
-            //     {
-            //         return false;
-            //     }
-            // }
+            // 🚨 核心修改：检测到重名，直接断开连接（踢出）
+            // 2018.11.14 hosts rename duplicates themselves ("Name 1"), so don't kick there.
+            if (!_game.IsLegacy2018 && _game.Players.Any(x => x.Character != null && x.Character != this && x.Character.PlayerInfo != null && x.Character.PlayerInfo.PlayerName == name))
+            {
+                // 🚨 修复处：将 sender.Name 改为 sender.Client.Name
+                _logger.LogWarning($"Player {sender.Client.Name} tried to join with duplicate name: {name}. Kicking.");
+                await sender.Client.DisconnectAsync(DisconnectReason.Custom, "该名字已被房间内其他玩家占用，请更换名字后再试！");
+                return false;
+            }
 
             RequestedPlayerName.Enqueue(name);
-
             return true;
         }
 
         private async ValueTask<bool> HandleSetName(ClientPlayer sender, string name)
         {
-            // 🚨 移除“游戏中途不能改名”的限制（插件在开局时强行改名需要）
-            // if (_game.GameState == GameStates.Started)
-            // {
-            //     if (await sender.Client.ReportCheatAsync(RpcCalls.SetColor, "Client tried to set a name midgame"))
-            //     {
-            //         return false;
-            //     }
-            // }
-
-            if (sender.IsOwner(this))
+            // The 2018 host is authoritative for names (including duplicate renames).
+            if (_game.IsLegacy2018)
             {
-                // 🚨 移除“名字重复”的限制（虽然原版不允许，但为了插件方便，我们放开）
-                // if (_game.Players.Any(x => x.Character != null && x.Character != this && x.Character.PlayerInfo.PlayerName == name))
-                // {
-                //     if (await sender.Client.ReportCheatAsync(RpcCalls.SetName, "Client sent name that is already used"))
-                //     {
-                //         return false;
-                //     }
-                // }
+                if (PlayerInfo != null)
+                {
+                    PlayerInfo.PlayerName = name;
+                }
 
-                // 🚨 移除和握手名的强校验（插件强行改名会触发这里）
-                // if (sender.Client.Name != name)
-                // {
-                //     if (await sender.Client.ReportCheatAsync(RpcCalls.SetName, "Client sent name not matching his name from handshake"))
-                //     {
-                //         return false;
-                //     }
-                // }
+                return true;
             }
-            else
+
+            if (!sender.IsOwner(this))
             {
                 if (!RequestedPlayerName.Any())
                 {
@@ -406,25 +410,6 @@ namespace Ompostor.Server.Net.Inner.Objects
                 }
 
                 var expected = RequestedPlayerName.Dequeue();
-
-                // 🚨 移除重名加空格的逻辑（既然允许重名，就不需要强行加1,2,3了）
-                // if (_game.Players.Any(x => x.Character != null && x.Character != this && x.Character.PlayerInfo.PlayerName == expected))
-                // {
-                //     var i = 1;
-                //     while (true)
-                //     {
-                //         string text = expected + " " + i;
-                //
-                //         if (_game.Players.All(x => x.Character == null || x.Character == this || x.Character.PlayerInfo.PlayerName != text))
-                //         {
-                //             expected = text;
-                //             break;
-                //         }
-                //
-                //         i++;
-                //     }
-                // }
-
                 if (name != expected)
                 {
                     _logger.LogWarning($"Client sent {nameof(RpcCalls.SetName)} with incorrect name");
@@ -433,14 +418,19 @@ namespace Ompostor.Server.Net.Inner.Objects
                 }
             }
 
-            PlayerInfo.PlayerName = name;
+            if (PlayerInfo != null)
+            {
+                PlayerInfo.PlayerName = name;
+            }
 
             return true;
         }
 
         private async ValueTask<bool> HandleCheckColor(ClientPlayer sender, ColorType color)
         {
-            if ((byte)color > ColorsCount)
+            var maxColors = _game.IsLegacy2018 ? (byte)10 : ColorsCount;
+
+            if ((byte)color >= maxColors)
             {
                 if (await sender.Client.ReportCheatAsync(RpcCalls.CheckColor, "Client sent invalid color"))
                 {
@@ -449,37 +439,52 @@ namespace Ompostor.Server.Net.Inner.Objects
             }
 
             RequestedColorId.Enqueue(color);
-
             return true;
         }
 
         private async ValueTask<bool> HandleSetColor(ClientPlayer sender, ColorType color)
         {
-            // 过滤越界颜色
-            if ((byte)color >= ColorsCount)
+            var maxColors = _game.IsLegacy2018 ? (byte)10 : ColorsCount;
+
+            if ((byte)color >= maxColors)
             {
                 _logger.LogWarning($"Client sent {nameof(RpcCalls.SetColor)} with out-of-range color {(byte)color}, ignored");
                 return false;
             }
 
-            // 清空原版队列，防止因为没排队而拦截
-            RequestedColorId.Clear();
+            if (PlayerInfo == null)
+            {
+                if (await sender.Client.ReportCheatAsync(RpcCalls.SetColor, "PlayerControl doesn't have PlayerInfo"))
+                {
+                    return false;
+                }
+                return false;
+            }
+
+            // The 2018 host already resolves duplicate colors in its own CheckColor RPC.
+            if (_game.IsLegacy2018)
+            {
+                PlayerInfo.Color = color;
+                return true;
+            }
 
             // 🚨 智能轮询逻辑
             var expectedColor = color;
-
-            // 如果当前房间总人数还没超过颜色总数（12人），并且这个颜色已经被别人占了
             if (_game.PlayerCount <= ColorsCount)
             {
-                // 自动帮他寻找下一个没人用的颜色，实现“轮询”
-                while (_game.Players.Any(x => x.Character != null && x.Character != this && x.Character.PlayerInfo.Color == expectedColor))
+                while (_game.Players.Any(x => x.Character != null && x.Character != this && x.Character.PlayerInfo != null && x.Character.PlayerInfo.Color == expectedColor))
                 {
                     expectedColor = (ColorType)(((byte)expectedColor + 1) % ColorsCount);
                 }
             }
-            // 如果房间人数超过 12 人，就不再强制找不重复的颜色，直接允许重复
 
             PlayerInfo.Color = expectedColor;
+
+            if (color != expectedColor)
+            {
+                await SetColorAsync(expectedColor);
+                return false; 
+            }
 
             return true;
         }
@@ -491,7 +496,10 @@ namespace Ompostor.Server.Net.Inner.Objects
                 return false;
             }
 
-            PlayerInfo.Hat = hat;
+            if (PlayerInfo != null)
+            {
+                PlayerInfo.Hat = hat;
+            }
 
             return true;
         }
@@ -503,14 +511,32 @@ namespace Ompostor.Server.Net.Inner.Objects
                 return false;
             }
 
-            PlayerInfo.Skin = skin;
+            if (PlayerInfo != null)
+            {
+                PlayerInfo.Skin = skin;
+            }
+
+            return true;
+        }
+
+        private async ValueTask<bool> HandleSetPet(ClientPlayer sender, PetType pet)
+        {
+            if (_game.GameState == GameStates.Started && await sender.Client.ReportCheatAsync(RpcCalls.SetPet, "Client tried to change pet while not in lobby"))
+            {
+                return false;
+            }
+
+            if (PlayerInfo != null)
+            {
+                PlayerInfo.Pet = pet;
+            }
 
             return true;
         }
 
         private async ValueTask<bool> HandleMurderPlayer(ClientPlayer sender, IInnerPlayerControl? target)
         {
-            if (!PlayerInfo.CanMurder(_game, _dateTimeProvider))
+            if (!_game.IsLegacy2018 && !PlayerInfo.CanMurder(_game, _dateTimeProvider))
             {
                 if (await sender.Client.ReportCheatAsync(RpcCalls.MurderPlayer, "Client tried to murder too fast"))
                 {
@@ -548,19 +574,15 @@ namespace Ompostor.Server.Net.Inner.Objects
         private async ValueTask HandleStartMeeting(byte targetId)
         {
             var deadPlayer = _game.GameNet.GameData!.GetPlayerById(targetId)?.Controller;
-            await _eventManager.CallAsync(new PlayerStartMeetingEvent(_game, _game.GetClientPlayer(this.OwnerId)!, this, deadPlayer));
-        }
-
-        private async ValueTask<bool> HandleSetPet(ClientPlayer sender, PetType pet)
-        {
-            if (_game.GameState == GameStates.Started && await sender.Client.ReportCheatAsync(RpcCalls.SetPet, "Client tried to change pet while not in lobby"))
+            var owner = _game.GetClientPlayer(this.OwnerId);
+            if (owner == null)
             {
-                return false;
+                // 2018 can send StartMeeting on a stale PlayerControl after a rejoin.
+                // The RPC is still relayed; the event just has no owner to report.
+                return;
             }
 
-            PlayerInfo.Pet = pet;
-
-            return true;
+            await _eventManager.CallAsync(new PlayerStartMeetingEvent(_game, owner, this, deadPlayer));
         }
 
         private async ValueTask<bool> HandleSetStartCounter(ClientPlayer sender, int sequenceId, sbyte startCounter)

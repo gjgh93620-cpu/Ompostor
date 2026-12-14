@@ -1,4 +1,6 @@
 using System;
+using Ompostor.Api.Games;
+using Ompostor.Api.Net.Inner.Objects;
 
 namespace Ompostor.Api.Net.Messages.Rpcs
 {
@@ -15,6 +17,19 @@ namespace Ompostor.Api.Net.Messages.Rpcs
         {
             states = reader.ReadBytesAndSize();
             playerId = reader.ReadByte();
+            tie = reader.ReadBoolean();
+        }
+
+        /// <summary>
+        ///     2018.11.14 sends the exiled player as a packed netId instead of a playerId.
+        /// </summary>
+        public static void DeserializeLegacy(IMessageReader reader, IGame game, out ReadOnlyMemory<byte> states, out byte playerId, out bool tie)
+        {
+            states = reader.ReadBytesAndSize();
+
+            var control = reader.ReadNetObject<IInnerPlayerControl>(game);
+            playerId = control?.PlayerId ?? byte.MaxValue;
+
             tie = reader.ReadBoolean();
         }
     }

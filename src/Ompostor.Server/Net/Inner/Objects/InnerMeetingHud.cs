@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading.Tasks;
@@ -100,8 +101,17 @@ namespace Ompostor.Server.Net.Inner.Objects
                         return false;
                     }
 
-                    Rpc23VotingComplete.Deserialize(reader, out var states, out var playerId, out var tie);
-                    await HandleVotingComplete(sender, states, playerId, tie);
+                    if (sender.Client.IsLegacy2018)
+                    {
+                        Rpc23VotingComplete.DeserializeLegacy(reader, _game, out var legacyStates, out var legacyPlayerId, out var legacyTie);
+                        await HandleVotingComplete(sender, legacyStates, legacyPlayerId, legacyTie);
+                    }
+                    else
+                    {
+                        Rpc23VotingComplete.Deserialize(reader, out var states, out var playerId, out var tie);
+                        await HandleVotingComplete(sender, states, playerId, tie);
+                    }
+
                     break;
                 }
 
@@ -134,7 +144,22 @@ namespace Ompostor.Server.Net.Inner.Objects
 
         private void PopulateButtons(byte reporter)
         {
-            _playerStates = _gameNet.GameData!.Players
+            var gameData = _gameNet.GameData!;
+
+            // The 2018 meeting state array is positional and follows the host's GameData list.
+            IEnumerable<KeyValuePair<byte, InnerPlayerInfo>> players;
+            if (_game.IsLegacy2018 && gameData.PlayerOrder.Count > 0)
+            {
+                players = gameData.PlayerOrder
+                    .Select(id => new KeyValuePair<byte, InnerPlayerInfo>(id, gameData.GetPlayerById(id)!))
+                    .Where(x => x.Value != null);
+            }
+            else
+            {
+                players = gameData.Players;
+            }
+
+            _playerStates = players
                 .Select(x =>
                 {
                     var area = new PlayerVoteArea(this, x.Key);

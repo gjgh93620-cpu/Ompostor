@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Net;
 using System.Threading.Tasks;
 using Ompostor.Api.Innersloth;
@@ -11,6 +11,16 @@ namespace Ompostor.Api.Games
     public interface IGame
     {
         GameOptionsData Options { get; }
+
+        /// <summary>
+        ///     Gets a value indicating whether this game is locked to the 2018.11.14 protocol.
+        /// </summary>
+        bool IsLegacy2018 { get; }
+
+        /// <summary>
+        ///     Gets a value indicating whether this game is locked to the 2018.9.6 protocol.
+        /// </summary>
+        bool IsLegacy201896 { get; }
 
         GameCode Code { get; }
 
@@ -90,5 +100,11 @@ namespace Ompostor.Api.Games
         /// <param name="id">ID of the client.</param>
         /// <returns>A <see cref="ValueTask" /> representing the asynchronous operation.</returns>
         ValueTask SendToAsync(IMessageWriter writer, int id);
+
+        /// <summary>
+        ///     Force starts the game bypassing player count limits.
+        /// </summary>
+        /// <returns>A <see cref="ValueTask" /> representing the asynchronous operation.</returns>
+        ValueTask ForceStartGameAsync();
     }
 }

@@ -184,6 +184,11 @@ namespace Ompostor.Hazel.Udp
         /// <param name="message">The buffer containing the bytes received.</param>
         protected async ValueTask HandleReceive(MessageReader message)
         {
+            // Any traffic from the remote proves the connection is alive. This is
+            // important for the 2018 client, which sends Hello/Data traffic but does
+            // not acknowledge the newer Ping opcode.
+            this.pingsSinceAck = 0;
+
             // Check if the first message received is the hello packet.
             if (_isFirst)
             {

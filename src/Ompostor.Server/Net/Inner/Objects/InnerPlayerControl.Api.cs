@@ -48,6 +48,12 @@ namespace Ompostor.Server.Net.Inner.Objects
         {
             PlayerInfo.Pet = pet;
 
+            // The 2018.11.14 client has no pet concept.
+            if (_game.IsLegacy2018)
+            {
+                return;
+            }
+
             using var writer = _game.StartRpc(NetId, RpcCalls.SetPet);
             Rpc17SetPet.Serialize(writer, pet);
             await _game.FinishRpcAsync(writer);
@@ -56,6 +62,12 @@ namespace Ompostor.Server.Net.Inner.Objects
         public async ValueTask SetSkinAsync(SkinType skin)
         {
             PlayerInfo.Skin = skin;
+
+            // The 2018.11.14 client has no skin concept.
+            if (_game.IsLegacy2018)
+            {
+                return;
+            }
 
             using var writer = _game.StartRpc(NetId, RpcCalls.SetSkin);
             Rpc10SetSkin.Serialize(writer, skin);

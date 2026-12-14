@@ -2,17 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Ompostor.Api;
-using Ompostor.Api.Innersloth; // 🚨 修复 DisconnectReason
+using Ompostor.Api.Innersloth;
 using Ompostor.Api.Net.Inner;
 using Ompostor.Api.Net.Messages;
 using Ompostor.Api.Net.Messages.S2C;
 using Ompostor.Api.Unity;
-using Ompostor.Hazel; // 🚨 修复 MessageWriter
+using Ompostor.Hazel;
 using Ompostor.Server.Events.Meeting;
 using Ompostor.Server.Events.Player;
 using Ompostor.Server.Net.Inner;
 using Ompostor.Server.Net.Inner.Objects;
 using Ompostor.Server.Net.Inner.Objects.Components;
+using Ompostor.Server.Net.Legacy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -93,6 +94,33 @@ namespace Ompostor.Server.Net.State
             {
                 using var reader = parent.ReadMessage();
 
+                // 2018.9.6 is a separate, older protocol generation. The server only
+                // needs to track its spawns so it can join/leave cleanly; all RPCs and
+                // object data are relayed verbatim to the other 9.6 clients.
+                if (sender.Client.IsLegacy201896)
+                {
+                    if (reader.Tag == GameDataTag.RpcFlag && sender.IsHost)
+                    {
+                        var legacy96NetId = reader.ReadPackedUInt32();
+                        var legacy96Call = reader.ReadByte();
+
+                        // 9.6 starts the match with PlayerControl RPC 1 (StartGame),
+                        // not the later outer StartGame message.
+                        if (legacy96Call == 1 &&
+                            FindObjectByNetId<InnerPlayerControl>(legacy96NetId) != null)
+                        {
+                            GameState = GameStates.Started;
+                            _lobbyTimeoutCts.Cancel();
+                        }
+                    }
+
+                    if (reader.Tag != GameDataTag.SpawnFlag &&
+                        reader.Tag != GameDataTag.DespawnFlag)
+                    {
+                        continue;
+                    }
+                }
+
                 switch (reader.Tag)
                 {
                     case GameDataTag.DataFlag:
@@ -107,7 +135,14 @@ namespace Ompostor.Server.Net.State
                             // 🚨 过滤掉未注册的 GameData(6) 和 LobbyBehaviour(5) 的警告
                             if (netId != 5 && netId != 6)
                             {
-                                _logger.LogWarning("Received DataFlag for unregistered NetId {0}.", netId);
+                                if (sender.Client.IsLegacy2018)
+                                {
+                                    _logger.LogDebug("Received DataFlag for unregistered NetId {0}.", netId);
+                                }
+                                else
+                                {
+                                    _logger.LogWarning("Received DataFlag for unregistered NetId {0}.", netId);
+                                }
                             }
                         }
 
@@ -119,10 +154,43 @@ namespace Ompostor.Server.Net.State
                         var netId = reader.ReadPackedUInt32();
                         if (_allObjectsFast.TryGetValue(netId, out var obj))
                         {
-                            if (!await obj.HandleRpcAsync(sender, target, (RpcCalls)reader.ReadByte(), reader))
+                            // 🚨 核心修改：先读取原始字节
+                            var rawRpcCall = reader.ReadByte();
+                            RpcCalls rpcCall;
+
+                            if (sender.Client.IsLegacy2018)
+                            {
+                                // 2018 uses per-component ids. Translate before validation/dispatch.
+                                rpcCall = LegacyRpcTranslator.Translate(obj, rawRpcCall);
+
+                                // TimesImpostor / SetReady / ExitAllVents / GameData.CompleteTask
+                                // have no server state but must still be relayed to other legacy clients.
+                                if (rpcCall == RpcCalls.LegacyNoOp)
+                                {
+                                    break;
+                                }
+                            }
+                            else
+                            {
+                                rpcCall = (RpcCalls)rawRpcCall;
+
+                                // 🚨 如果是旧版（如 2020.11.17）的自定义 RPC (50)，强行将其映射为新版的 CustomRpc (51)
+                                if (rawRpcCall == 50 && (byte)RpcCalls.CustomRpc == 51)
+                                {
+                                    rpcCall = RpcCalls.CustomRpc;
+                                }
+                            }
+
+                            if (!await obj.HandleRpcAsync(sender, target, rpcCall, reader))
                             {
                                 return false;
                             }
+                        }
+                        else if (sender.Client.IsLegacy2018)
+                        {
+                            // 2018 sends SetReady/TimesImpostor/CheckName before its
+                            // PlayerControl spawn has been parsed; this is expected.
+                            _logger.LogDebug("Received RpcFlag for unregistered NetId {0}.", netId);
                         }
                         else
                         {
@@ -159,16 +227,33 @@ namespace Ompostor.Server.Net.State
 
                             var components = innerNetObject.GetComponentsInChildren<InnerNetObject>();
                             var componentsCount = reader.ReadPackedInt32();
+                            var componentsToRead = componentsCount;
 
                             if (componentsCount != components.Count)
                             {
-                                _logger.LogError(
-                                    "Children didn't match for spawnable {0}, name {1} ({2} != {3})",
-                                    objectId,
-                                    innerNetObject.GetType().Name,
-                                    componentsCount,
-                                    components.Count);
-                                continue;
+                                // 2018.11.14's GameData prefab only has the GameData component,
+                                // while the server also models the (later) VoteBanSystem child.
+                                // Read the components the old client actually sent.
+                                if (sender.Client.IsLegacy2018 || sender.Client.IsLegacy201896)
+                                {
+                                    componentsToRead = Math.Min(componentsCount, components.Count);
+                                    _logger.LogDebug(
+                                        "Legacy spawnable {0} has {1} components, server has {2}; reading {3}.",
+                                        innerNetObject.GetType().Name,
+                                        componentsCount,
+                                        components.Count,
+                                        componentsToRead);
+                                }
+                                else
+                                {
+                                    _logger.LogError(
+                                        "Children didn't match for spawnable {0}, name {1} ({2} != {3})",
+                                        objectId,
+                                        innerNetObject.GetType().Name,
+                                        componentsCount,
+                                        components.Count);
+                                    continue;
+                                }
                             }
 
                             _logger.LogDebug(
@@ -176,7 +261,7 @@ namespace Ompostor.Server.Net.State
                                 innerNetObject.GetType().Name,
                                 innerNetObject.SpawnFlags);
 
-                            for (var i = 0; i < componentsCount; i++)
+                            for (var i = 0; i < componentsToRead; i++)
                             {
                                 var obj = components[i];
 
@@ -198,7 +283,11 @@ namespace Ompostor.Server.Net.State
                                 }
 
                                 using var readerSub = reader.ReadMessage();
-                                if (readerSub.Length > 0)
+
+                                // 9.6 object formats differ; only PlayerControl needs to be
+                                // parsed for the server to associate owner/player/name.
+                                if (!(sender.Client.IsLegacy201896 && obj is not InnerPlayerControl) &&
+                                    readerSub.Length > 0)
                                 {
                                     await obj.DeserializeAsync(sender, target, readerSub, true);
                                 }
@@ -364,6 +453,7 @@ namespace Ompostor.Server.Net.State
                     {
                         playerInfo.Controller = control;
                         control.PlayerInfo = playerInfo;
+                        control.ApplyLegacyInitialFlags();
                     }
 
                     await _eventManager.CallAsync(new PlayerSpawnedEvent(this, player, control));

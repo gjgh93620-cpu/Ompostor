@@ -1,4 +1,4 @@
-﻿namespace Ompostor.Server.Net.Inner
+namespace Ompostor.Server.Net.Inner
 {
     public enum RpcCalls : byte
     {
@@ -33,6 +33,13 @@
         RepairSystem = 28,
         SetTasks = 29,
         UpdateGameData = 30,
+
+        /// <summary>
+        ///     Internal marker for 2018 RPCs that have no modern equivalent but still must be
+        ///     forwarded to the other legacy clients (SetReady, TimesImpostor, ExitAllVents, ...).
+        /// </summary>
+        LegacyNoOp = 31,
+
         CustomRpc = byte.MaxValue,
     }
 }

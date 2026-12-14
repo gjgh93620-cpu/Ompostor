@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -20,9 +20,19 @@ namespace Ompostor.Server.Net.Manager
     {
         private static readonly HashSet<int> SupportedVersions = new HashSet<int>
         {
+            // Among Us 2018.11.14 (Android). This is a distinct protocol generation, not a
+            // formula-derived version.
+            GameVersion.Legacy2018,
+            GameVersion.Legacy201896,
+
+            GameVersion.GetVersion(2020, 08, 31),
+            GameVersion.GetVersion(2020, 8, 31),
             GameVersion.GetVersion(2020, 09, 07),
             GameVersion.GetVersion(2020, 10, 08),
             GameVersion.GetVersion(2020, 11, 17),
+            GameVersion.GetVersion(2020, 12, 09),
+            GameVersion.GetVersion(2020, 12, 19),
+            GameVersion.GetVersion(2021, 2, 21),
             GameVersion.GetVersion(2021, 3, 5), // 2021.3.5
         };
 
@@ -68,18 +78,30 @@ namespace Ompostor.Server.Net.Manager
                 return;
             }
 
+            var isLegacy = GameVersion.IsAnyLegacy2018(clientVersion);
+
             if (name.Length > 10)
             {
                 using var packet = MessageWriter.Get(MessageType.Reliable);
-                Message01JoinGameS2C.SerializeError(packet, false, DisconnectReason.Custom, DisconnectMessages.UsernameLength);
+                Message01JoinGameS2C.SerializeError(
+                    packet,
+                    false,
+                    isLegacy ? DisconnectReason.Error : DisconnectReason.Custom,
+                    isLegacy ? null : DisconnectMessages.UsernameLength);
                 await connection.SendAsync(packet);
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(name) || !name.All(TextBox.IsCharAllowed))
+            // The 2018 client only checks for a non-space name, so don't apply the
+            // modern character whitelist to it.
+            if (string.IsNullOrWhiteSpace(name) || (!isLegacy && !name.All(TextBox.IsCharAllowed)))
             {
                 using var packet = MessageWriter.Get(MessageType.Reliable);
-                Message01JoinGameS2C.SerializeError(packet, false, DisconnectReason.Custom, DisconnectMessages.UsernameIllegalCharacters);
+                Message01JoinGameS2C.SerializeError(
+                    packet,
+                    false,
+                    isLegacy ? DisconnectReason.Error : DisconnectReason.Custom,
+                    isLegacy ? null : DisconnectMessages.UsernameIllegalCharacters);
                 await connection.SendAsync(packet);
                 return;
             }
@@ -91,9 +113,13 @@ namespace Ompostor.Server.Net.Manager
             _logger.LogTrace("Client connected.");
             _clients.TryAdd(id, client);
 
-            using var writer = MessageWriter.Get(MessageType.Reliable);
-            ModdedHandshakeS2C.Serialize(writer, ServerBrand);
-            await connection.SendAsync(writer);
+            // The 2018 client has no modded handshake and logs an unknown tag for it.
+            if (!client.IsLegacy2018)
+            {
+                using var writer = MessageWriter.Get(MessageType.Reliable);
+                ModdedHandshakeS2C.Serialize(writer, ServerBrand);
+                await connection.SendAsync(writer);
+            }
         }
 
         public void Remove(IClient client)

@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using System.Threading.Tasks;
 using Ompostor.Api.Innersloth;
 using Ompostor.Api.Net;
@@ -6,6 +6,7 @@ using Ompostor.Api.Net.Messages;
 using Ompostor.Api.Net.Messages.S2C;
 using Ompostor.Hazel;
 using Ompostor.Server.Net.Inner;
+using Ompostor.Server.Net.Legacy;
 
 namespace Ompostor.Server.Net.State
 {
@@ -55,7 +56,31 @@ namespace Ompostor.Server.Net.State
 
             writer.StartMessage(GameDataTag.RpcFlag);
             writer.WritePacked(targetNetId);
-            writer.Write((byte)callId);
+
+            if (IsLegacy201896)
+            {
+                // 9.6 has a completely different per-object RPC numbering (e.g. call 6
+                // is CheckColor, not SetName), so never send it a server-originated RPC.
+                writer.Write(byte.MaxValue);
+            }
+            else if (IsLegacy2018)
+            {
+                var target = FindObjectByNetId<InnerNetObject>(targetNetId);
+                if (target != null && LegacyRpcTranslator.TryGetLegacyId(target, callId, out var legacyId))
+                {
+                    writer.Write(legacyId);
+                }
+                else
+                {
+                    // The 2018 client has no equivalent; 0xFF is its "unknown" custom RPC and
+                    // is ignored by vanilla clients.
+                    writer.Write(byte.MaxValue);
+                }
+            }
+            else
+            {
+                writer.Write((byte)callId);
+            }
 
             return writer;
         }

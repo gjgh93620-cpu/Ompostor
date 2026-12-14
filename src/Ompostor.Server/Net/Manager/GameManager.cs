@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -59,8 +59,10 @@ namespace Ompostor.Server.Net.Manager
             // 🚨 排查日志 1：打印 3.5 客户端搜索时带的条件
             _logger.LogInformation($"[Search] Client requested listing: Map={map}, Impostors={impostorCount}, Language={language}");
 
-            // Find games that have not started yet.
+            // Find games that have not started yet. Legacy 2018 games are listed separately
+            // because their client cannot parse the modern game list format.
             foreach (var (_, game) in _games.Where(x =>
+                !x.Value.IsLegacy2018 && !x.Value.IsLegacy201896 &&
                 x.Value.IsPublic &&
                 x.Value.GameState == GameStates.NotStarted &&
                 x.Value.PlayerCount < x.Value.Options.MaxPlayers))
@@ -126,14 +128,45 @@ namespace Ompostor.Server.Net.Manager
             await _eventManager.CallAsync(new GameDestroyedEvent(game));
         }
 
-        public async ValueTask<IGame> CreateAsync(GameOptionsData options)
+        /// <summary>
+        ///     Finds public 2018.11.14 games for the legacy game list (message tag 9).
+        /// </summary>
+        public IEnumerable<IGame> FindLegacyListings(int count = 10)
         {
+            var results = 0;
+
+            foreach (var (_, game) in _games.Where(x =>
+                (x.Value.IsLegacy2018 || x.Value.IsLegacy201896) &&
+                x.Value.IsPublic &&
+                x.Value.GameState == GameStates.NotStarted &&
+                x.Value.PlayerCount < x.Value.Options.MaxPlayers))
+            {
+                yield return game;
+
+                if (++results == count)
+                {
+                    yield break;
+                }
+            }
+        }
+
+        public ValueTask<IGame> CreateAsync(GameOptionsData options)
+        {
+            // Plugin/API-created games default to the modern protocol.
+            return CreateAsync(options, Ompostor.Api.Innersloth.GameVersion.GetVersion(2021, 3, 5));
+        }
+
+        public async ValueTask<IGame> CreateAsync(GameOptionsData options, int hostVersion)
+        {
+            var isLegacy2018 = hostVersion == Ompostor.Api.Innersloth.GameVersion.Legacy2018;
+            var isLegacy201896 = hostVersion == Ompostor.Api.Innersloth.GameVersion.Legacy201896;
+
             // TODO: Prevent duplicates when using server redirector using INodeProvider.
-            var (success, game) = await TryCreateAsync(options);
+            var (success, game) = await TryCreateAsync(options, isLegacy2018, isLegacy201896);
 
             for (var i = 0; i < 10 && !success; i++)
             {
-                (success, game) = await TryCreateAsync(options);
+                (success, game) = await TryCreateAsync(options, isLegacy2018, isLegacy201896);
             }
 
             if (!success || game == null)
@@ -145,11 +178,12 @@ namespace Ompostor.Server.Net.Manager
             return game;
         }
 
-        private async ValueTask<(bool Success, Game? Game)> TryCreateAsync(GameOptionsData options)
+        private async ValueTask<(bool Success, Game? Game)> TryCreateAsync(GameOptionsData options, bool isLegacy2018, bool isLegacy201896)
         {
-            var gameCode = _gameCodeFactory.Create();
+            var isLegacy = isLegacy2018 || isLegacy201896;
+            var gameCode = isLegacy ? _gameCodeFactory.CreateLegacy() : _gameCodeFactory.Create();
             var gameCodeStr = gameCode.Code;
-            var game = ActivatorUtilities.CreateInstance<Game>(_serviceProvider, _publicIp, gameCode, options);
+            var game = ActivatorUtilities.CreateInstance<Game>(_serviceProvider, _publicIp, gameCode, options, isLegacy2018, isLegacy201896);
 
             if (await _nodeLocator.ExistsAsync(gameCodeStr) || !_games.TryAdd(gameCode, game))
             {

@@ -1,4 +1,4 @@
-﻿namespace Ompostor.Api.Games
+namespace Ompostor.Api.Games
 {
     public enum GameJoinError
     {
@@ -36,6 +36,11 @@
         ///     The game has been destroyed.
         /// </summary>
         GameDestroyed,
+
+        /// <summary>
+        ///     The client uses a different protocol generation than the game.
+        /// </summary>
+        IncorrectVersion,
 
         /// <summary>
         ///     Custom error by a plugin.

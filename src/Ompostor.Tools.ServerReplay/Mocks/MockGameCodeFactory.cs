@@ -1,4 +1,4 @@
-﻿using Ompostor.Api.Games;
+using Ompostor.Api.Games;
 
 namespace Ompostor.Tools.ServerReplay.Mocks
 {
@@ -7,6 +7,11 @@ namespace Ompostor.Tools.ServerReplay.Mocks
         public GameCode Result { get; set; }
 
         public GameCode Create()
+        {
+            return Result;
+        }
+
+        public GameCode CreateLegacy()
         {
             return Result;
         }
