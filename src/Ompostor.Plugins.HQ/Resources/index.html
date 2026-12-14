@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OmpostorHQ</title>
+<style>
+:root{
+  --bg:#0a0e16; --bg2:#0f1522; --panel:#131b2b; --panel2:#182235; --line:#25324a;
+  --text:#e8eef8; --muted:#8d9db8; --accent:#72a7ff; --accent2:#5d8ff0;
+  --green:#3ddc97; --red:#ff6b7a; --yellow:#ffd166; --purple:#b18cff;
+  --radius:14px; --shadow:0 18px 50px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:radial-gradient(1200px 700px at 80% -10%, #16243e 0%, transparent 60%), var(--bg);
+  color:var(--text); font-family:"Segoe UI",system-ui,-apple-system,"Noto Sans SC",sans-serif; font-size:14px;
+}
+button,input,select,textarea{font:inherit}
+a{color:var(--accent); text-decoration:none}
+a:hover{text-decoration:underline}
+.hidden{display:none!important}
+
+/* login */
+.login-screen{min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px}
+.login-card{width:100%; max-width:420px; background:linear-gradient(180deg,#141d2e,#0f1625); border:1px solid var(--line);
+  border-radius:20px; box-shadow:var(--shadow); padding:34px 30px}
+.brand{display:flex; align-items:center; gap:12px; margin-bottom:10px}
+.brand-mark{width:42px; height:42px; border-radius:12px; background:linear-gradient(135deg,#72a7ff,#9b7bff);
+  display:flex; align-items:center; justify-content:center; font-weight:800; color:#071021; font-size:20px}
+.brand h1{font-size:23px; margin:0; letter-spacing:.2px}
+.brand p{margin:2px 0 0; color:var(--muted); font-size:12px}
+.login-card h2{font-size:15px; font-weight:600; margin:22px 0 14px; color:#d8e4f7}
+.login-card p.sub{color:var(--muted); line-height:1.6; font-size:12.5px; margin:0 0 18px}
+.login-error{color:var(--red); font-size:12.5px; min-height:18px; margin-top:10px}
+.demo-box{margin-top:18px; padding:11px 13px; border:1px dashed #35435f; border-radius:10px; color:var(--muted); font-size:12px; line-height:1.6}
+
+/* app shell */
+.app{display:flex; min-height:100vh}
+.sidebar{width:230px; flex:0 0 230px; background:rgba(13,19,31,.92); border-right:1px solid var(--line);
+  display:flex; flex-direction:column; padding:20px 14px; position:sticky; top:0; height:100vh}
+.side-brand{display:flex; align-items:center; gap:10px; padding:4px 8px 20px}
+.side-brand .brand-mark{width:34px; height:34px; border-radius:10px; font-size:16px}
+.side-brand b{font-size:15px; display:block}
+.side-brand span{font-size:11px; color:var(--muted)}
+.nav{display:flex; flex-direction:column; gap:5px}
+.nav button{appearance:none; border:0; background:transparent; color:var(--muted); text-align:left; padding:10px 12px;
+  border-radius:10px; cursor:pointer; display:flex; align-items:center; gap:10px; font-size:13.5px; transition:.15s}
+.nav button:hover{background:#182235; color:#dce8fb}
+.nav button.active{background:linear-gradient(90deg,#1d355d,#172a49); color:#eaf2ff; box-shadow:inset 0 0 0 1px #2b4775}
+.nav .ico{width:18px; text-align:center; opacity:.9}
+.side-foot{margin-top:auto; padding:12px 8px 0; border-top:1px solid var(--line); color:var(--muted); font-size:11px; line-height:1.7}
+.dot{display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--green); margin-right:6px; box-shadow:0 0 8px #3ddc97}
+.main{flex:1; min-width:0; padding:0 28px 40px}
+.topbar{display:flex; align-items:center; justify-content:space-between; gap:16px; padding:25px 0 18px; position:sticky; top:0;
+  z-index:20; background:linear-gradient(180deg,rgba(10,14,22,.97),rgba(10,14,22,.78) 75%,transparent); backdrop-filter:blur(6px)}
+.topbar h2{margin:0; font-size:21px; font-weight:650; letter-spacing:.1px}
+.topbar .sub{color:var(--muted); font-size:12px; margin-top:4px}
+.top-actions{display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end}
+.user-pill{padding:7px 11px; border:1px solid var(--line); border-radius:999px; color:#cfdcf1; background:#111a29; font-size:12px}
+.view{display:none; animation:fade .15s ease}
+.view.active{display:block}
+@keyframes fade{from{opacity:.35; transform:translateY(2px)}to{opacity:1; transform:none}}
+.banner{margin:0 0 16px; padding:12px 14px; border-radius:12px; border:1px solid #6b4b17; background:#2a2110; color:#ffd98a; font-size:12.5px; line-height:1.6}
+
+/* cards & layout */
+.cards{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; margin-bottom:16px}
+.stat{background:linear-gradient(180deg,var(--panel),#101827); border:1px solid var(--line); border-radius:var(--radius); padding:14px 15px}
+.stat .label{color:var(--muted); font-size:11.5px; letter-spacing:.3px; text-transform:uppercase}
+.stat .value{font-size:24px; font-weight:700; margin-top:7px; letter-spacing:.2px}
+.stat .hint{color:var(--muted); font-size:11px; margin-top:3px}
+.stat.players .value{color:#8fd3ff}.stat.games .value{color:#b6a2ff}.stat.cpu .value{color:#ffd166}.stat.mem .value{color:#7ee7c1}
+.grid-2{display:grid; grid-template-columns:1.15fr .85fr; gap:16px}
+.panel{background:linear-gradient(180deg,var(--panel),#101827); border:1px solid var(--line); border-radius:var(--radius); padding:16px; margin-bottom:16px; min-width:0}
+.panel-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px}
+.panel-head h3{margin:0; font-size:14px; font-weight:650}
+.panel-head .muted{color:var(--muted); font-size:11.5px}
+.chart-wrap{position:relative; height:140px}
+canvas.chart{width:100%; height:100%; display:block}
+.charts-3{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px}
+.charts-3 .chart-box{background:#0f1726; border:1px solid #202d44; border-radius:12px; padding:11px}
+.chart-box .chart-title{font-size:11.5px; color:var(--muted); margin-bottom:6px; display:flex; justify-content:space-between}
+.chart-box .chart-val{color:#dbe7fa; font-weight:600}
+.charts-3 .chart-wrap{height:105px}
+
+/* tables */
+.table-wrap{overflow:auto; border:1px solid var(--line); border-radius:12px; background:#0e1624}
+table{width:100%; border-collapse:collapse; font-size:12.7px; min-width:720px}
+th{color:var(--muted); font-weight:600; text-align:left; padding:11px 12px; background:#121b2c; border-bottom:1px solid var(--line); white-space:nowrap; font-size:11.5px; letter-spacing:.2px}
+td{padding:10px 12px; border-bottom:1px solid #1b263a; vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tr:hover td{background:#111b2d}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.muted{color:var(--muted)}
+.actions{display:flex; gap:6px; flex-wrap:wrap}
+.empty{padding:26px; text-align:center; color:var(--muted); font-size:12.5px}
+
+/* buttons/forms */
+.btn{appearance:none; border:1px solid var(--line); background:#172235; color:#dbe7fa; border-radius:9px; padding:8px 12px;
+  cursor:pointer; font-size:12.5px; transition:.15s; display:inline-flex; align-items:center; gap:6px}
+.btn:hover{background:#1d2b43; border-color:#34486b}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:linear-gradient(180deg,#4c80ea,#3d6ed4); border-color:#5c8ef3; color:white}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{background:#3a1a23; border-color:#6b2a39; color:#ffb3be}
+.btn.danger:hover{background:#4a1f2b}
+.btn.green{background:#173a2d; border-color:#2b6a51; color:#b5f3d6}
+.btn.small{padding:6px 9px; font-size:11.5px; border-radius:8px}
+.btn:disabled{opacity:.45; cursor:not-allowed}
+input[type=text],input[type=password],input[type=number],select,textarea{
+  width:100%; background:#0c1422; color:#e8eef8; border:1px solid #2b3a55; border-radius:9px; padding:9px 10px; outline:none; font-size:12.7px}
+input:focus,select:focus,textarea:focus{border-color:#5c8ef3; box-shadow:0 0 0 3px rgba(92,142,243,.12)}
+label.field{display:flex; flex-direction:column; gap:6px; color:#b9c8df; font-size:11.8px}
+.form-grid{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px}
+.form-grid .span-2{grid-column:span 2}.form-grid .span-4{grid-column:span 4}
+.checks{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 12px; margin-top:14px}
+.check{display:flex; align-items:center; gap:8px; color:#c7d5ea; font-size:12.3px}
+.check input{width:auto}
+.form-actions{display:flex; justify-content:flex-end; gap:8px; margin-top:15px}
+.inline{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.inline input{flex:1; min-width:180px}
+.hint{color:var(--muted); font-size:11.5px; line-height:1.6}
+
+/* games split */
+.split{display:grid; grid-template-columns:300px minmax(0,1fr); gap:16px; align-items:start}
+.game-list{display:flex; flex-direction:column; gap:8px}
+.game-item{border:1px solid var(--line); background:#111a2b; border-radius:12px; padding:11px 12px; cursor:pointer; transition:.15s}
+.game-item:hover{border-color:#3a5276; background:#152036}
+.game-item.active{border-color:#5c8ef3; background:linear-gradient(180deg,#172945,#12203a); box-shadow:inset 0 0 0 1px rgba(92,142,243,.35)}
+.game-item .code{font-size:16px; font-weight:700; letter-spacing:1px; color:#eaf2ff}
+.game-item .meta{display:flex; justify-content:space-between; gap:8px; margin-top:5px; color:var(--muted); font-size:11.5px}
+.badge{display:inline-flex; align-items:center; padding:2px 7px; border-radius:999px; font-size:10.5px; border:1px solid #32425e; color:#b9c8df; background:#131d2d; white-space:nowrap}
+.badge.blue{border-color:#2d4f81; background:#13243d; color:#9cc6ff}
+.badge.green{border-color:#285c48; background:#122b22; color:#9be8c5}
+.badge.red{border-color:#6b2a39; background:#2f151d; color:#ffb1bc}
+.badge.yellow{border-color:#6b4b17; background:#2a2110; color:#ffd98a}
+.badge.purple{border-color:#4c3a7a; background:#1e1832; color:#c8b2ff}
+.game-head{display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap}
+.game-head h3{margin:0; font-size:18px; letter-spacing:1px}
+.game-head .sub{color:var(--muted); font-size:12px; margin-top:5px; line-height:1.6}
+.action-row{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:12px 0 14px}
+.divider{height:1px; background:var(--line); margin:14px 0}
+.section-title{font-size:12.5px; font-weight:650; color:#cfdcf1; margin:0 0 10px; display:flex; align-items:center; justify-content:space-between; gap:10px}
+.section-title .muted{font-weight:400; font-size:11.5px}
+
+/* bans */
+.ban-form{display:grid; grid-template-columns:170px 1.2fr 1fr 1.5fr auto; gap:10px; align-items:end}
+.ban-form .field{min-width:0}
+.ban-form .btn{height:37px}
+.ban-toolbar{display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:10px}
+.tag-list{display:flex; gap:4px; flex-wrap:wrap}
+.log-name{font-family:ui-monospace,monospace; font-size:12px}
+
+/* hall */
+.shame-item{display:flex; justify-content:space-between; gap:16px; padding:12px 4px; border-bottom:1px solid #1c283c}
+.shame-item:last-child{border-bottom:0}
+.shame-names{font-weight:600; color:#f0b7c0}
+.shame-reason{color:#c6d4ea; margin-top:3px}
+.shame-time{color:var(--muted); font-size:11.5px; white-space:nowrap}
+
+/* logs/help */
+.help-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px}
+.help-card{background:#111a2b; border:1px solid var(--line); border-radius:12px; padding:15px}
+.help-card h4{margin:0 0 8px; font-size:13px}
+.help-card p,.help-card li{color:#b9c8df; font-size:12.3px; line-height:1.75}
+.help-card ul{margin:0; padding-left:18px}
+code{background:#0b1320; border:1px solid #25324a; border-radius:5px; padding:1px 5px; font-size:11.5px; color:#b8d5ff}
+kbd{background:#0b1320; border:1px solid #2b3a55; border-bottom-width:2px; border-radius:5px; padding:2px 6px; font-size:11px; color:#cfdcf1}
+
+/* modal/toast */
+.modal-back{position:fixed; inset:0; background:rgba(3,7,14,.72); display:flex; align-items:center; justify-content:center; z-index:100; padding:20px}
+.modal{width:100%; max-width:480px; background:#131c2d; border:1px solid #30415f; border-radius:14px; box-shadow:var(--shadow); padding:20px}
+.modal h3{margin:0 0 6px; font-size:16px}
+.modal p{color:var(--muted); font-size:12.5px; line-height:1.7; margin:0 0 14px}
+.modal textarea{min-height:80px; resize:vertical}
+.modal .form-actions{margin-top:16px}
+.toasts{position:fixed; right:18px; bottom:18px; z-index:120; display:flex; flex-direction:column; gap:8px; max-width:360px}
+.toast{padding:11px 14px; border-radius:10px; background:#162238; border:1px solid #334866; color:#e5efff; box-shadow:0 10px 30px rgba(0,0,0,.4); font-size:12.5px; animation:fade .15s ease}
+.toast.error{border-color:#7a3040; background:#2c1720; color:#ffc0c8}
+.toast.ok{border-color:#2a6a50; background:#132b21; color:#b9f5d9}
+
+@media(max-width:1200px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.form-grid .span-4{grid-column:span 2}.checks{grid-template-columns:repeat(2,minmax(0,1fr))}.ban-form{grid-template-columns:1fr 1fr}.ban-form .btn{width:100%}}
+@media(max-width:900px){.app{display:block}.sidebar{width:100%;height:auto;position:static;flex-direction:row;overflow:auto;padding:10px}.side-brand{padding:4px 8px;flex:0 0 auto}.side-foot{display:none}.nav{flex-direction:row}.main{padding:0 14px 30px}.split{grid-template-columns:1fr}.grid-2,.charts-3,.help-grid{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar{position:static;padding-top:16px}}
+</style>
+</head>
+<body>
+
+<div id="loginScreen" class="login-screen">
+  <div class="login-card">
+    <div class="brand"><div class="brand-mark">H</div><div><h1>OmpostorHQ</h1><p>服务器控制面板</p></div></div>
+    <h2>登录以继续</h2>
+    <p class="sub">所有服务器管理都可通过本图形面板完成，无需聊天或控制台指令。</p>
+    <form id="loginForm">
+      <label class="field">用户名<input id="loginUser" type="text" autocomplete="username" value="admin"></label>
+      <div style="height:10px"></div>
+      <label class="field">密码<input id="loginPass" type="password" autocomplete="current-password"></label>
+      <div id="loginError" class="login-error"></div>
+      <button class="btn primary" type="submit" style="width:100%; justify-content:center; padding:10px 12px">登录</button>
+    </form>
+    <div class="demo-box">账号密码保存在 <code>OmpostorHQ.json</code> 的 <code>Users</code> 字段；首次启动默认 <code>admin / admin</code>，对外网开放前请务必修改。</div>
+  </div>
+</div>
+
+<div id="app" class="app hidden">
+  <aside class="sidebar">
+    <div class="side-brand"><div class="brand-mark">H</div><div><b>OmpostorHQ</b><span>控制面板</span></div></div>
+    <nav class="nav" id="nav">
+      <button data-view="overview" class="active"><span class="ico">◈</span>概览</button>
+      <button data-view="games"><span class="ico">▤</span>游戏</button>
+      <button data-view="players"><span class="ico">◉</span>玩家</button>
+      <button data-view="bans"><span class="ico">⊘</span>封禁</button>
+      <button data-view="shame"><span class="ico">⚑</span>耻辱榜</button>
+      <button data-view="logs"><span class="ico">≣</span>日志</button>
+      <button data-view="help"><span class="ico">?</span>帮助</button>
+    </nav>
+    <div class="side-foot"><span class="dot"></span><span id="sideStatus">已连接</span><br><span id="sideUser">admin</span><br><span id="sideVersion" class="muted"></span></div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div><h2 id="pageTitle">概览</h2><div class="sub" id="pageSub">服务器实时状态</div></div>
+      <div class="top-actions">
+        <span class="user-pill" id="userPill">admin</span>
+        <button class="btn small" id="refreshBtn" type="button">↻ 刷新</button>
+        <button class="btn small danger" id="logoutBtn" type="button">退出登录</button>
+      </div>
+    </div>
+
+    <div id="defaultBanner" class="banner hidden">正在使用默认凭据。请在 <code>OmpostorHQ.json</code> 中修改 <code>admin</code> 密码并重启 Ompostor。</div>
+
+    <!-- OVERVIEW -->
+    <section class="view active" id="view-overview">
+      <div class="cards">
+        <div class="stat players"><div class="label">玩家</div><div class="value" id="statPlayers">0</div><div class="hint">在线连接</div></div>
+        <div class="stat games"><div class="label">游戏</div><div class="value" id="statGames">0</div><div class="hint">活跃房间</div></div>
+        <div class="stat cpu"><div class="label">CPU</div><div class="value" id="statCpu">0%</div><div class="hint">服务器进程</div></div>
+        <div class="stat mem"><div class="label">内存</div><div class="value" id="statMem">0</div><div class="hint">工作集</div></div>
+        <div class="stat"><div class="label">封禁</div><div class="value" id="statBans">0</div><div class="hint">记录数</div></div>
+        <div class="stat"><div class="label">运行时间</div><div class="value" id="statUptime">0m</div><div class="hint" id="statVersion">插件</div></div>
+      </div>
+
+      <div class="charts-3">
+        <div class="chart-box"><div class="chart-title"><span>玩家</span><span class="chart-val" id="chartPlayersVal">0</span></div><div class="chart-wrap"><canvas class="chart" id="chartPlayers"></canvas></div></div>
+        <div class="chart-box"><div class="chart-title"><span>CPU</span><span class="chart-val" id="chartCpuVal">0%</span></div><div class="chart-wrap"><canvas class="chart" id="chartCpu"></canvas></div></div>
+        <div class="chart-box"><div class="chart-title"><span>内存</span><span class="chart-val" id="chartMemVal">0</span></div><div class="chart-wrap"><canvas class="chart" id="chartMem"></canvas></div></div>
+      </div>
+
+      <div class="grid-2" style="margin-top:16px">
+        <div class="panel">
+          <div class="panel-head"><h3>最近房间</h3><span class="muted" id="overviewGamesHint">—</span></div>
+          <div id="overviewGames" class="muted">加载中…</div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>最近活动</h3><span class="muted">审计日志</span></div>
+          <div id="overviewLogs" class="muted">加载中…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAMES -->
+    <section class="view" id="view-games">
+      <div class="split">
+        <div>
+          <div class="section-title"><span>房间列表</span><span class="muted" id="gameCountHint">0</span></div>
+          <div id="gameList" class="game-list"></div>
+        </div>
+        <div id="gameDetail" class="panel"><div class="empty">请选择一个房间进行管理。</div></div>
+      </div>
+    </section>
+
+    <!-- PLAYERS -->
+    <section class="view" id="view-players">
+      <div class="panel">
+        <div class="panel-head"><h3>所有玩家</h3><div class="actions"><button class="btn small" id="playersCsvBtn" type="button">下载 players.csv</button></div></div>
+        <div id="playersTable" class="table-wrap"><div class="empty">加载中…</div></div>
+      </div>
+    </section>
+
+    <!-- BANS -->
+    <section class="view" id="view-bans">
+      <div class="panel">
+        <div class="panel-head"><h3>添加封禁</h3><span class="muted">IP、在线玩家名或离线记录</span></div>
+        <form id="banForm" class="ban-form">
+          <label class="field">目标类型<select id="banMode"><option value="ip">在线 IP</option><option value="name">在线玩家名</option><option value="offline">离线 IP</option></select></label>
+          <label class="field">IP 地址或玩家名<input id="banTarget" type="text" placeholder="203.0.113.10 或玩家名"></label>
+          <label class="field">玩家名（仅离线）<input id="banOfflineName" type="text" placeholder="可选"></label>
+          <label class="field">原因<input id="banReason" type="text" placeholder="例如：多次组队 / 开挂"></label>
+          <button class="btn primary" type="submit">封禁</button>
+        </form>
+        <div class="hint" style="margin-top:9px">在线 IP 封禁会断开该 IP 上的所有当前玩家；离线 IP 封禁只写入数据库记录。玩家名会与在线玩家匹配。</div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h3>封禁数据库</h3><div class="actions">
+          <button class="btn small" id="bansCsvBtn" type="button">下载 bans.csv</button>
+          <button class="btn small danger" id="purgeBansBtn" type="button">清空全部</button>
+        </div></div>
+        <div id="bansTable" class="table-wrap"><div class="empty">加载中…</div></div>
+      </div>
+    </section>
+
+    <!-- HALL OF SHAME -->
+    <section class="view" id="view-shame">
+      <div class="panel">
+        <div class="panel-head"><h3>耻辱榜</h3><div class="actions"><a class="btn small" href="/shame" target="_blank" rel="noopener">打开公开页面</a></div></div>
+        <div class="hint" style="margin-bottom:10px">公开页面只显示玩家名和原因；IP 地址与见证人仅保存在管理端数据库。</div>
+        <div id="shameList"><div class="empty">加载中…</div></div>
+      </div>
+    </section>
+
+    <!-- LOGS -->
+    <section class="view" id="view-logs">
+      <div class="panel">
+        <div class="panel-head"><h3>活动日志</h3><div class="actions"><span class="badge" id="logSizeBadge">0 B</span></div></div>
+        <div class="hint" style="margin-bottom:10px">按天生成的 CSV 审计文件，记录管理操作、房间生命周期、进出、封禁决定与登录事件。</div>
+        <div id="logsTable" class="table-wrap"><div class="empty">加载中…</div></div>
+      </div>
+    </section>
+
+    <!-- HELP -->
+    <section class="view" id="view-help">
+      <div class="help-grid">
+        <div class="help-card"><h4>为什么没有指令？</h4><p>所有 ImpostorHQ 管理功能都在本面板以按钮、表单或表格呈现。没有聊天指令处理器，也没有控制台输入，玩家聊天内容不会被解析为指令。</p></div>
+        <div class="help-card"><h4>功能对照</h4><ul>
+          <li><b>监控</b>：实时玩家/房间计数，CPU/内存/运行时间图表，玩家与房间列表。</li>
+          <li><b>游戏</b>: start, privacy, broadcast, options (map, players, impostors, tasks, timers, lights and rules).</li>
+          <li><b>封禁</b>: add online IP/name, add offline IP, lookup, remove, purge, CSV, auto-block on join.</li>
+          <li><b>耻辱榜</b>: public names+reasons page at <code>/shame</code>.</li>
+          <li><b>日志</b>: list, inspect/download daily audit CSV, total size.</li>
+          <li><b>数据</b>：下载 players.csv 与 bans.csv。</li>
+        </ul></div>
+        <div class="help-card"><h4>旧版客户端</h4><p>2018.9.6 没有服务端改选项/广播/隐私/强制开始的 RPC，9.6 房间的这些控件会禁用。2018.11.14 与现代客户端支持这些功能。</p></div>
+        <div class="help-card"><h4>安全</h4><p>面板默认使用明文 HTTP。请放在 HTTPS（nginx/Caddy）后面，或仅绑定到 localhost/VPN。使用足够长的独立密码与 API Key。会话令牌保存在 <code>sessionStorage</code>。</p></div>
+        <div class="help-card"><h4>配置</h4><p><code>OmpostorHQ.json</code>（服务器工作目录）：<code>Host</code>、<code>Port</code>、<code>DashboardPath</code>、<code>Users</code>、<code>ApiKeys</code>、<code>DataDirectory</code>、<code>MaxPlayers</code>、<code>MaxImpostors</code>。</p></div>
+        <div class="help-card"><h4>自动化</h4><p>所有界面操作都是 <code>/api</code> 下的 REST 调用。请求头使用 <code>Authorization: Bearer &lt;会话令牌或 API Key&gt;</code>；CSV 与日志下载同样接受该请求头。</p></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toasts" class="toasts"></div>
+
+<script>
+"use strict";
+const state = {
+  token: sessionStorage.getItem("hq_token") || "",
+  user: sessionStorage.getItem("hq_user") || "",
+  view: "overview",
+  games: [],
+  players: [],
+  bans: [],
+  logs: [],
+  status: null,
+  selectedGame: null,
+  schedule: null,
+};
+
+const titles = {
+  overview:["概览","服务器实时状态"],
+  games:["游戏","房间管理"],
+  players:["玩家","在线玩家"],
+  bans:["封禁","封禁数据库与自动拦截"],
+  shame:["耻辱榜","公开封禁展示"],
+  logs:["日志","活动与审计历史"],
+  help:["帮助","面板指南与功能说明"],
+};
+const stateMap = {NotStarted:"未开始",Starting:"准备中",Started:"进行中",Ended:"已结束",Destroyed:"已销毁"};
+const limboMap = {NotLimbo:"正常",PreSpawn:"准备中",WaitingForHost:"等待房主"};
+function stateText(s){ return stateMap[s] || s || ""; }
+function limboText(s){ return limboMap[s] || s || ""; }
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const fmtBytes = (n) => { n=Number(n||0); if(n<1024) return n+" B"; const u=["KB","MB","GB","TB"]; let i=-1; do{n/=1024;i++;}while(n>=1024&&i<u.length-1); return n.toFixed(n<10?1:0)+" "+u[i]; };
+const fmtUptime = (s) => { s=Math.max(0,Number(s||0)); const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60); return d?`${d}天 ${h}小时`:`${h}小时 ${m}分钟`; };
+const fmtTime = (s) => { try{return new Date(s).toLocaleString();}catch{return String(s);} };
+
+function toast(message, kind="") {
+  const el=document.createElement("div");
+  el.className="toast "+kind; el.textContent=message;
+  $("toasts").appendChild(el);
+  setTimeout(()=>{el.style.opacity="0"; el.style.transform="translateY(4px)"; el.style.transition=".2s";}, 3200);
+  setTimeout(()=>el.remove(), 3600);
+}
+
+async function api(path, method="GET", body=null) {
+  const headers = {};
+  if (state.token) headers.Authorization = "Bearer " + state.token;
+  if (body === null && method !== "GET" && method !== "HEAD") body = {};
+  if (body !== null) headers["Content-Type"] = "application/json";
+  const res = await fetch(path, {method, headers, body: body!==null ? JSON.stringify(body) : undefined, cache:"no-store"});
+  if (res.status === 401) { signOut(true); throw new Error("会话已过期"); }
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) throw new Error((data && data.error) || ("请求失败：" + res.status));
+  return data;
+}
+
+async function download(path, filename) {
+  const headers = state.token ? {Authorization:"Bearer "+state.token} : {};
+  const res = await fetch(path, {headers, cache:"no-store"});
+  if (!res.ok) throw new Error("下载失败：" + res.status);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 1000);
+}
+
+function showModal({title, message="", input=null, confirmText="确认", danger=false, onConfirm}) {
+  const root = $("modalRoot");
+  root.innerHTML = `<div class="modal-back"><div class="modal">
+    <h3>${esc(title)}</h3>${message?`<p>${esc(message)}</p>`:""}
+    ${input!==null?`<label class="field">${esc(input.label||"原因")}<textarea id="modalInput" placeholder="${esc(input.placeholder||"")}">${esc(input.value||"")}</textarea></label>`:""}
+    <div class="form-actions"><button class="btn" id="modalCancel" type="button">取消</button><button class="btn ${danger?"danger":"primary"}" id="modalOk" type="button">${esc(confirmText)}</button></div>
+  </div></div>`;
+  const close = () => { root.innerHTML=""; };
+  $("modalCancel").onclick = close;
+  $("modalRoot").querySelector(".modal-back").onclick = (e)=>{ if(e.target.classList.contains("modal-back")) close(); };
+  $("modalOk").onclick = async () => {
+    const value = input!==null ? $("modalInput").value.trim() : null;
+    if (input && input.required && !value) { toast(input.label+" 为必填项。", "error"); return; }
+    close();
+    try { await onConfirm(value); } catch(e) { toast(e.message||String(e), "error"); }
+  };
+  if (input!==null) setTimeout(()=>$("modalInput")?.focus(), 30);
+}
+
+function renderChart(canvasId, values, color, format) {
+  const canvas = $(canvasId); if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(10, rect.width), h = Math.max(10, rect.height);
+  canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);
+  const ctx = canvas.getContext("2d"); ctx.scale(dpr,dpr); ctx.clearRect(0,0,w,h);
+  const padL=8,padR=8,padT=8,padB=14;
+  const data = (values||[]).map(Number).filter(x=>Number.isFinite(x)).slice(-120);
+  ctx.strokeStyle="rgba(120,145,190,.16)"; ctx.lineWidth=1;
+  for(let i=0;i<4;i++){const y=padT+(h-padT-padB)*i/3; ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(w-padR,y);ctx.stroke();}
+  if(!data.length){ ctx.fillStyle="rgba(141,157,184,.7)"; ctx.font="11px system-ui"; ctx.fillText("等待数据采样…",padL,h/2); return; }
+  const max = Math.max(...data, 1), min = 0;
+  const pts = data.map((v,i)=>({x:padL+(w-padL-padR)*(data.length===1?0.5:i/(data.length-1)), y:padT+(h-padT-padB)*(1-(v-min)/(max-min||1))}));
+  const grad = ctx.createLinearGradient(0,padT,0,h-padB); grad.addColorStop(0,color+"55"); grad.addColorStop(1,color+"00");
+  ctx.beginPath(); ctx.moveTo(pts[0].x,h-padB); pts.forEach(p=>ctx.lineTo(p.x,p.y)); ctx.lineTo(pts[pts.length-1].x,h-padB); ctx.closePath(); ctx.fillStyle=grad; ctx.fill();
+  ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.strokeStyle=color; ctx.lineWidth=2; ctx.lineJoin="round"; ctx.stroke();
+  const last=pts[pts.length-1]; ctx.beginPath(); ctx.arc(last.x,last.y,3,0,Math.PI*2); ctx.fillStyle=color; ctx.fill();
+  ctx.fillStyle="rgba(141,157,184,.85)"; ctx.font="10px system-ui";
+  if(format) ctx.fillText(format(data[data.length-1]), padL+2, 10);
+}
+
+function setView(view) {
+  state.view = view;
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active", v.id==="view-"+view));
+  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active", b.dataset.view===view));
+  $("pageTitle").textContent = titles[view][0]; $("pageSub").textContent = titles[view][1];
+  if (view==="logs") refreshLogs(); if (view==="bans") refreshBans();
+  if (view==="shame") refreshShame(); if (view==="overview") refreshOverview();
+  if (view==="games") { refreshGames(); if(state.selectedGame) renderGameDetail(); }
+  if (view==="players") refreshPlayers();
+}
+
+function signOut(silent=false) {
+  if (!silent && state.token) { api("/api/logout","POST").catch(()=>{}); }
+  state.token=""; state.user=""; state.selectedGame=null;
+  sessionStorage.removeItem("hq_token"); sessionStorage.removeItem("hq_user");
+  $("loginScreen").classList.remove("hidden"); $("app").classList.add("hidden");
+  clearInterval(state.schedule); state.schedule=null;
+  if (!silent) toast("已退出登录。");
+}
+
+async function login(username,password) {
+  const res = await fetch("/api/login", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({username,password})});
+  const text = await res.text(); let data=null; try{data=text?JSON.parse(text):null}catch{}
+  if (!res.ok) throw new Error((data&&data.error)||"登录失败");
+  state.token=data.token; state.user=data.user;
+  sessionStorage.setItem("hq_token",state.token); sessionStorage.setItem("hq_user",state.user);
+  enterApp();
+}
+
+async function enterApp() {
+  $("loginScreen").classList.add("hidden"); $("app").classList.remove("hidden");
+  $("userPill").textContent = state.user; $("sideUser").textContent = state.user;
+  await refreshStatus(); await refreshGames(); await refreshPlayers();
+  if (state.schedule) clearInterval(state.schedule);
+  state.schedule = setInterval(async ()=>{ try{ await refreshStatus(); await refreshGames(); await refreshPlayers(); if(state.view==="logs") await refreshLogs(); if(state.view==="bans") await refreshBans(); }catch{} }, 2000);
+}
+
+async function refreshStatus() {
+  const s = await api("/api/status");
+  state.status = s;
+  const m = s.metrics || {};
+  $("statPlayers").textContent = s.counts.players;
+  $("statGames").textContent = s.counts.games;
+  $("statCpu").textContent = (m.cpu||0).toFixed(1)+"%";
+  $("statMem").textContent = fmtBytes(m.memory);
+  $("statBans").textContent = s.counts.bans;
+  $("statUptime").textContent = fmtUptime(m.uptimeSeconds);
+  $("statVersion").textContent = "v"+s.server.pluginVersion;
+  $("sideVersion").textContent = "v"+s.server.pluginVersion;
+  $("chartPlayersVal").textContent = m.players||0; $("chartCpuVal").textContent=(m.cpu||0).toFixed(1)+"%"; $("chartMemVal").textContent=fmtBytes(m.memory);
+  $("defaultBanner").classList.toggle("hidden", !s.server.usingDefaultCredentials);
+  $("sideStatus").textContent = "已连接";
+  const h = s.history || [];
+  renderChart("chartPlayers", h.map(x=>x.players), "#72a7ff");
+  renderChart("chartCpu", h.map(x=>x.cpu), "#ffd166", v=>v.toFixed(1)+"%");
+  renderChart("chartMem", h.map(x=>x.memory), "#7ee7c1", v=>fmtBytes(v));
+  if (state.view==="overview") refreshOverview();
+}
+
+async function refreshOverview() {
+  if (!state.games.length) { $("overviewGames").innerHTML='<div class="empty">暂无活跃房间。</div>'; } else {
+    $("overviewGames").innerHTML = '<div class="table-wrap"><table><thead><tr><th>Code</th><th>Host</th><th>玩家</th><th>地图</th><th>State</th></tr></thead><tbody>'+
+      state.games.slice(0,6).map(g=>`<tr><td class="mono"><b>${esc(g.code)}</b></td><td>${esc(g.hostName||"—")}</td><td>${g.playerCount}/${g.maxPlayers}</td><td>${esc(g.map)}</td><td>${esc(stateText(g.state))}</td></tr>`).join("")+'</tbody></table></div>';
+  }
+  $("overviewGamesHint").textContent = "活跃 "+state.games.length;
+  try {
+    const files = await api("/api/logs");
+    state.logs = files;
+    if (!files.length) { $("overviewLogs").innerHTML='<div class="empty">暂无活动。</div>'; return; }
+    const latest = files[0];
+    const res = await fetch("/api/logs/"+encodeURIComponent(latest.name), {headers:{Authorization:"Bearer "+state.token}});
+    const text = await res.text();
+    const lines = text.split(/\r?\n/).filter(Boolean).slice(-7).reverse();
+    $("overviewLogs").innerHTML = lines.map(line=>{
+      const p=line.split(",").map(x=>x.replace(/^"|"$/g,"").replace(/""/g,'"'));
+      return `<div class="shame-item" style="padding:8px 2px"><div><div class="shame-reason">${esc(p[4]||line)}</div><div class="shame-time">${esc(p[0]||"")} · ${esc(p[1]||"")} · ${esc(p[2]||"")}</div></div></div>`;
+    }).join("") || '<div class="empty">暂无活动。</div>';
+  } catch { $("overviewLogs").innerHTML='<div class="empty">日志预览不可用。</div>'; }
+}
+
+function gameBadges(g) {
+  const b=[]; if(g.isLegacy201896) b.push('<span class="badge yellow">2018.9.6</span>'); else if(g.isLegacy2018) b.push('<span class="badge yellow">2018.11.14</span>');
+  b.push(`<span class="badge ${g.isPublic?"green":"purple"}">${g.isPublic?"公开":"私密"}</span>`); b.push(`<span class="badge ${g.state==="NotStarted"?"blue":"green"}">${esc(stateText(g.state))}</span>`); return b.join(" ");
+}
+
+function renderGameList() {
+  const list = $("gameList"); $("gameCountHint").textContent = state.games.length+" 个房间";
+  if (!state.games.length) { list.innerHTML='<div class="empty">暂无房间。请在游戏内创建房间。</div>'; return; }
+  list.innerHTML = state.games.map(g=>`<div class="game-item ${state.selectedGame===g.code?"active":""}" data-game="${esc(g.code)}">
+    <div class="code">${esc(g.code)}</div>
+    <div class="meta"><span>${esc(g.hostName||"—")}</span><span>${g.playerCount}/${g.maxPlayers} · ${esc(g.map)}</span></div>
+    <div style="margin-top:8px">${gameBadges(g)}</div>
+  </div>`).join("");
+  list.querySelectorAll(".game-item").forEach(el=>el.onclick=()=>{state.selectedGame=el.dataset.game; renderGameList(); renderGameDetail();});
+}
+
+function currentGame(){ return state.games.find(g=>g.code===state.selectedGame) || null; }
+
+function renderGameDetail() {
+  const g = currentGame(); const root=$("gameDetail");
+  if(!g){ root.innerHTML='<div class="empty">请选择一个房间进行管理。</div>'; return; }
+  const o=g.options;
+  const mapOptions=["Skeld","MiraHQ","Polus"].map(m=>`<option value="${m}" ${o.map===m?"selected":""}>${m}</option>`).join("");
+  const killOptions=[["Short","短"],["Normal","正常"],["Long","长"]].map(([v,l])=>`<option value="${v}" ${o.killDistance===v?"selected":""}>${l}</option>`).join("");
+  const taskOptions=[["Always","始终"],["Meetings","会议时"],["Never","从不"]].map(([v,l])=>`<option value="${v}" ${o.taskBarUpdate===v?"selected":""}>${l}</option>`).join("");
+  const playerRows = g.players.length ? g.players.map(p=>`<tr>
+    <td><b>${esc(p.name)}</b>${p.isHost?' <span class="badge blue">房主</span>':""}</td>
+    <td class="mono">${p.clientId}</td>
+    <td>${p.isImpostor?'<span class="badge red">内鬼</span>':'<span class="badge">船员</span>'} ${p.isDead?'<span class="badge">已死亡</span>':""}</td>
+    <td class="mono">${esc(p.ip)}</td><td>${esc(limboText(p.state))}</td>
+    <td><div class="actions"><button class="btn small" data-action="kick" data-id="${p.clientId}" type="button">踢出</button><button class="btn small danger" data-action="ban" data-id="${p.clientId}" type="button">封禁</button></div></td>
+  </tr>`).join("") : '<tr><td colspan="6"><div class="empty">没有玩家。</div></td></tr>';
+
+  root.innerHTML = `
+    <div class="game-head"><div><h3 class="mono">${esc(g.code)}</h3><div class="sub">房主 ${esc(g.hostName||"—")} · ${g.playerCount}/${g.maxPlayers} 玩家 · ${esc(g.map)} · ${esc(g.numImpostors)} 内鬼</div></div><div>${gameBadges(g)}</div></div>
+    <div class="action-row">
+      ${g.canStart?'<button class="btn green" data-action="start" type="button">▶ 开始游戏</button>':""}
+      ${g.canPrivacy?`<button class="btn" data-action="privacy" type="button">设为 ${g.isPublic?"私密":"公开"}</button>`:""}
+      ${g.canBroadcast?'<span class="inline" style="flex:1; min-width:260px"><input id="broadcastText" type="text" placeholder="向此房间广播消息…"><button class="btn primary" data-action="broadcast" type="button">发送</button></span>':""}
+    </div>
+    ${g.canEditOptions?`
+      <div class="divider"></div>
+      <div class="section-title"><span>房间选项</span><span class="muted">立即生效</span></div>
+      <form id="optionsForm" class="form-grid">
+        <label class="field">地图<select id="optMap" ${g.isLegacy2018?"disabled":""}>${mapOptions}</select></label>
+        <label class="field">最大玩家数<input id="optMaxPlayers" type="number" min="4" max="${g.isLegacy2018?10:15}" value="${o.maxPlayers}"></label>
+        <label class="field">内鬼数量<input id="optImpostors" type="number" min="1" max="3" value="${o.numImpostors}"></label>
+        <label class="field">击杀冷却（秒）<input id="optKillCooldown" type="number" min="0" max="120" step="0.5" value="${o.killCooldown}"></label>
+        <label class="field">玩家速度<input id="optSpeed" type="number" min="0.5" max="3" step="0.05" value="${o.playerSpeedMod}"></label>
+        <label class="field">船员视野<input id="optCrewLight" type="number" min="0.1" max="5" step="0.05" value="${o.crewLightMod}"></label>
+        <label class="field">内鬼视野<input id="optImpostorLight" type="number" min="0.1" max="5" step="0.05" value="${o.impostorLightMod}"></label>
+        <label class="field">击杀距离<select id="optKillDistance">${killOptions}</select></label>
+        <label class="field">普通任务<input id="optCommon" type="number" min="0" max="2" value="${o.numCommonTasks}"></label>
+        <label class="field">长任务<input id="optLong" type="number" min="0" max="5" value="${o.numLongTasks}"></label>
+        <label class="field">短任务<input id="optShort" type="number" min="0" max="5" value="${o.numShortTasks}"></label>
+        <label class="field">紧急会议次数<input id="optMeetings" type="number" min="0" max="10" value="${o.numEmergencyMeetings}"></label>
+        <label class="field">紧急会议冷却<input id="optEmergencyCooldown" type="number" min="0" max="120" value="${o.emergencyCooldown}"></label>
+        <label class="field">讨论时间<input id="optDiscussion" type="number" min="0" max="120" value="${o.discussionTime}"></label>
+        <label class="field">投票时间<input id="optVoting" type="number" min="0" max="300" value="${o.votingTime}"></label>
+        <label class="field">任务条<select id="optTaskBar">${taskOptions}</select></label>
+        <div class="span-4 checks">
+          <label class="check"><input id="optConfirm" type="checkbox" ${o.confirmImpostor?"checked":""}>确认内鬼</label>
+          <label class="check"><input id="optVisual" type="checkbox" ${o.visualTasks?"checked":""}>视觉任务</label>
+          <label class="check"><input id="optAnon" type="checkbox" ${o.anonymousVotes?"checked":""}>匿名投票</label>
+          <label class="check"><input id="optGhost" type="checkbox" ${o.ghostsDoTasks?"checked":""}>幽灵做任务</label>
+        </div>
+        <div class="span-4 form-actions"><button class="btn primary" type="submit">保存选项</button></div>
+      </form>
+      <div class="divider"></div>`: (g.isLegacy201896?'<div class="hint" style="margin-top:12px">2018.9.6 不支持服务端修改选项，请使用游戏内房主设置。</div><div class="divider"></div>':"")}
+    <div class="section-title"><span>玩家</span><span class="muted">${g.players.length}</span></div>
+    <div class="table-wrap"><table><thead><tr><th>玩家</th><th>连接</th><th>角色</th><th>IP</th><th>状态</th><th>操作</th></tr></thead><tbody>${playerRows}</tbody></table></div>`;
+  const form=$("optionsForm");
+  if(form) form.onsubmit=async (e)=>{
+    e.preventDefault();
+    const patch={
+      map:$("optMap").value, maxPlayers:+$("optMaxPlayers").value, numImpostors:+$("optImpostors").value,
+      killCooldown:+$("optKillCooldown").value, playerSpeedMod:+$("optSpeed").value, crewLightMod:+$("optCrewLight").value,
+      impostorLightMod:+$("optImpostorLight").value, killDistance:$("optKillDistance").value,
+      numCommonTasks:+$("optCommon").value, numLongTasks:+$("optLong").value, numShortTasks:+$("optShort").value,
+      numEmergencyMeetings:+$("optMeetings").value, emergencyCooldown:+$("optEmergencyCooldown").value,
+      discussionTime:+$("optDiscussion").value, votingTime:+$("optVoting").value, taskBarUpdate:$("optTaskBar").value,
+      confirmImpostor:$("optConfirm").checked, visualTasks:$("optVisual").checked, anonymousVotes:$("optAnon").checked, ghostsDoTasks:$("optGhost").checked
+    };
+    try{ await api(`/api/games/${encodeURIComponent(g.code)}/options`,"POST",patch); toast("房间选项已保存。","ok"); await refreshGames(); }
+    catch(err){ toast(err.message,"error"); }
+  };
+  root.querySelectorAll("[data-action]").forEach(btn=>btn.onclick=async ()=>{
+    const action=btn.dataset.action;
+    if(action==="start"){ showModal({title:"开始游戏",message:`立即强制开始房间 ${g.code}？`,confirmText:"开始",onConfirm:async()=>{await api(`/api/games/${encodeURIComponent(g.code)}/start`,"POST"); toast("游戏已开始。","ok"); await refreshGames();}}); }
+    if(action==="privacy"){ try{await api(`/api/games/${encodeURIComponent(g.code)}/privacy`,"POST",{isPublic:!g.isPublic}); toast("隐私设置已更新。","ok"); await refreshGames();}catch(e){toast(e.message,"error");} }
+    if(action==="broadcast"){ const text=$("broadcastText")?.value.trim(); if(!text){toast("请输入消息。","error");return;} try{await api(`/api/games/${encodeURIComponent(g.code)}/broadcast`,"POST",{message:text}); $("broadcastText").value=""; toast("广播已发送。","ok");}catch(e){toast(e.message,"error");} }
+  });
+  root.querySelectorAll('[data-action="kick"]').forEach(btn=>btn.onclick=()=>{
+    const id=+btn.dataset.id; showModal({title:"踢出玩家",message:"确认将此玩家踢出房间？",confirmText:"踢出",danger:true,onConfirm:async()=>{await api(`/api/players/${id}/kick`,"POST"); toast("玩家已踢出。","ok"); await refreshGames(); await refreshPlayers();}});
+  });
+  root.querySelectorAll('[data-action="ban"]').forEach(btn=>btn.onclick=()=>{
+    const id=+btn.dataset.id; showModal({title:"封禁玩家",message:"确认封禁此玩家的 IP？同一 IP 的所有客户端都会被移除。",input:{label:"原因",placeholder:"例如：开挂",required:true},confirmText:"封禁",danger:true,onConfirm:async(reason)=>{await api(`/api/players/${id}/ban`,"POST",{reason}); toast("玩家已封禁。","ok"); await refreshGames(); await refreshPlayers(); await refreshBans();}});
+  });
+}
+
+async function refreshGames() {
+  const games = await api("/api/games"); state.games = games || [];
+  if(state.selectedGame && !state.games.some(g=>g.code===state.selectedGame)) state.selectedGame=null;
+  if(state.view==="games"){ renderGameList(); const active=document.activeElement; const editing = active && $("gameDetail").contains(active) && ["INPUT","SELECT","TEXTAREA"].includes(active.tagName); if(!editing) renderGameDetail(); }
+  if(state.view==="overview") refreshOverview();
+}
+
+async function refreshPlayers() {
+  const players = await api("/api/players"); state.players=players||[];
+  if(state.view==="players"){
+    $("playersTable").innerHTML = players.length ? `<table><thead><tr><th>玩家</th><th>房间</th><th>房主</th><th>角色</th><th>IP</th><th>状态</th><th>操作</th></tr></thead><tbody>${players.map(p=>`<tr>
+      <td><b>${esc(p.name)}</b> <span class="muted mono">#${p.clientId}</span></td><td class="mono">${esc(p.gameCode)}</td><td>${p.isHost?"是":"—"}</td>
+      <td>${p.isImpostor?'<span class="badge red">内鬼</span>':'<span class="badge">船员</span>'}${p.isDead?' <span class="badge">已死亡</span>':""}</td><td class="mono">${esc(p.ip)}</td><td>${esc(limboText(p.state))}</td>
+      <td><div class="actions"><button class="btn small" data-player-action="kick" data-id="${p.clientId}" type="button">踢出</button><button class="btn small danger" data-player-action="ban" data-id="${p.clientId}" type="button">封禁</button></div></td></tr>`).join("")}</tbody></table>` : '<div class="empty">没有在线玩家。</div>';
+    $("playersTable").querySelectorAll("[data-player-action]").forEach(btn=>btn.onclick=()=>{
+      const id=+btn.dataset.id;
+      if(btn.dataset.playerAction==="kick"){ showModal({title:"踢出玩家",message:"确认踢出此玩家？",confirmText:"踢出",danger:true,onConfirm:async()=>{await api(`/api/players/${id}/kick`,"POST"); toast("玩家已踢出。","ok"); await refreshPlayers(); await refreshGames();}}); }
+      else { showModal({title:"封禁玩家",message:"确认封禁此玩家的 IP？",input:{label:"原因",placeholder:"例如：开挂",required:true},confirmText:"封禁",danger:true,onConfirm:async(reason)=>{await api(`/api/players/${id}/ban`,"POST",{reason}); toast("玩家已封禁。","ok"); await refreshPlayers(); await refreshGames(); await refreshBans();}}); }
+    });
+  }
+}
+
+async function refreshBans() {
+  const bans = await api("/api/bans"); state.bans=bans||[];
+  $("bansTable").innerHTML = bans.length ? `<table><thead><tr><th>IP</th><th>玩家</th><th>原因</th><th>Time</th><th>Witnesses</th><th>Actions</th></tr></thead><tbody>${bans.map(b=>`<tr>
+    <td class="mono">${esc(b.ipAddress)}</td><td>${b.playerNames.map(esc).join("<br>")}</td><td>${esc(b.reason)}</td><td>${esc(fmtTime(b.time))}</td><td class="muted">${b.witnesses.map(esc).join("<br>")}</td>
+    <td><div class="actions"><button class="btn small" data-ban-info="${esc(b.ipAddress)}" type="button">详情</button><button class="btn small danger" data-ban-remove="${esc(b.ipAddress)}" type="button">移除</button></div></td></tr>`).join("")}</tbody></table>` : '<div class="empty">数据库中没有封禁记录。</div>';
+  $("bansTable").querySelectorAll("[data-ban-info]").forEach(btn=>btn.onclick=()=>{
+    const b=bans.find(x=>x.ipAddress===btn.dataset.banInfo); if(!b)return;
+    showModal({title:"封禁 "+b.ipAddress,message:`玩家：${b.playerNames.join(", ")}\n原因：${b.reason}\n见证人：${b.witnesses.join(", ")}\n时间：${new Date(b.time).toLocaleString()}`,confirmText:"关闭",onConfirm:async()=>{}});
+  });
+  $("bansTable").querySelectorAll("[data-ban-remove]").forEach(btn=>btn.onclick=()=>{
+    const ip=btn.dataset.banRemove; showModal({title:"移除封禁",message:"确认移除 "+ip+" 的封禁？",confirmText:"移除",danger:true,onConfirm:async()=>{await api("/api/bans/remove","POST",{ip}); toast("封禁已移除。","ok"); await refreshBans(); await refreshStatus();}});
+  });
+}
+
+async function refreshShame() {
+  const res = await fetch("/api/public/shame"); const list=await res.json();
+  $("shameList").innerHTML = list.length ? list.map(b=>`<div class="shame-item"><div><div class="shame-names">${esc((b.names||[]).join(", "))}</div><div class="shame-reason">${esc(b.reason)}</div></div><div class="shame-time">${esc(fmtTime(b.time))}</div></div>`).join("") : '<div class="empty">耻辱榜上暂时无人。</div>';
+}
+
+async function refreshLogs() {
+  const files = await api("/api/logs"); state.logs=files||[];
+  try { const size=await api("/api/logs/size"); $("logSizeBadge").textContent=fmtBytes(size.bytes); } catch {}
+  $("logsTable").innerHTML = files.length ? `<table><thead><tr><th>文件</th><th>大小</th><th>修改时间</th><th>操作</th></tr></thead><tbody>${files.map(f=>`<tr><td class="log-name">${esc(f.name)}</td><td>${fmtBytes(f.size)}</td><td>${esc(fmtTime(f.modified))}</td><td><div class="actions"><button class="btn small" data-log-download="${esc(f.name)}" type="button">下载</button></div></td></tr>`).join("")}</tbody></table>` : '<div class="empty">暂无日志文件。</div>';
+  $("logsTable").querySelectorAll("[data-log-download]").forEach(btn=>btn.onclick=()=>download("/api/logs/"+encodeURIComponent(btn.dataset.logDownload), btn.dataset.logDownload).catch(e=>toast(e.message,"error")));
+}
+
+// Event wiring
+$("loginForm").onsubmit = async (e)=>{ e.preventDefault(); $("loginError").textContent=""; try{ await login($("loginUser").value.trim(), $("loginPass").value); }catch(err){ $("loginError").textContent=err.message; } };
+$("logoutBtn").onclick = ()=>signOut();
+$("refreshBtn").onclick = async ()=>{ try{ await refreshStatus(); await refreshGames(); await refreshPlayers(); if(state.view==="bans")await refreshBans(); if(state.view==="logs")await refreshLogs(); if(state.view==="shame")await refreshShame(); toast("已刷新。","ok"); }catch(e){toast(e.message,"error");} };
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>setView(b.dataset.view));
+$("banMode").onchange = ()=>{ $("banOfflineName").disabled = $("banMode").value!=="offline"; };
+$("banOfflineName").disabled = true;
+$("banForm").onsubmit = async (e)=>{
+  e.preventDefault();
+  try{
+    const mode=$("banMode").value, target=$("banTarget").value.trim(), reason=$("banReason").value.trim();
+    if(!target){ toast("请填写目标。","error"); return; }
+    if(mode==="offline" && !/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(target)){ toast("离线模式需要 IP 地址。","error"); return; }
+    await api("/api/bans/add","POST",{mode, target, offline:mode==="offline", playerName:$("banOfflineName").value.trim(), reason});
+    $("banTarget").value=""; $("banOfflineName").value=""; $("banReason").value="";
+    toast("封禁已保存。","ok"); await refreshBans(); await refreshPlayers(); await refreshGames(); await refreshStatus();
+  }catch(err){ toast(err.message,"error"); }
+};
+$("bansCsvBtn").onclick = ()=>download("/api/bans/csv","bans.csv").catch(e=>toast(e.message,"error"));
+$("playersCsvBtn").onclick = ()=>download("/api/players.csv","players.csv").catch(e=>toast(e.message,"error"));
+$("purgeBansBtn").onclick = ()=>showModal({title:"清空封禁数据库",message:"确认删除全部封禁记录？此操作不可恢复。",confirmText:"清空",danger:true,onConfirm:async()=>{const r=await api("/api/bans/purge","POST"); toast("已清空 "+r.count+" 条记录。","ok"); await refreshBans(); await refreshStatus();}});
+
+// Boot
+(async function boot(){
+  if (!state.token) { $("loginScreen").classList.remove("hidden"); $("app").classList.add("hidden"); return; }
+  try { await api("/api/me"); await enterApp(); }
+  catch { signOut(true); }
+})();
+</script>
+</body>
+</html>
